@@ -216,7 +216,7 @@ write_routes() {
     if [[ -f "$DEPLOY_DIR/private/external-edge" && -f "$DEPLOY_DIR/private/infrastructure/compose.yml" ]]; then dns_admin=yes; fi
     jq -n --arg domain "$DOMAIN" --arg ip "$LAN_IP" --arg lan "$LAN_CIDR" --arg tv "${TV_CIDR:-}" --arg cockpit "${COCKPIT_ENABLED:-yes}" --arg fluxer "${FLUXER_ENABLED:-no}" --arg torrents "${QBITTORRENT_ENABLED:-no}" --arg dns_admin "$dns_admin" --arg qbit "http://$torrent_host:$QBITTORRENT_WEBUI_PORT" --arg chat "http://172.30.44.1:$FLUXER_PROXY_PORT" '
         {http: {
-            middlewares: {
+            middlewares: ({
                 private: {ipAllowList: {sourceRange: [$lan, "10.44.0.0/24"]}},
                 headers: {headers: {contentTypeNosniff: true, referrerPolicy: "same-origin"}},
                 dav: {redirectRegex: {
@@ -224,7 +224,7 @@ write_routes() {
                     replacement: "https://${1}/remote.php/dav/", permanent: true}}
             } + (if $tv != "" then {
                 "media-private": {ipAllowList: {sourceRange: [$lan, "10.44.0.0/24", $tv]}}
-            } else {} end),
+            } else {} end)),
             serversTransports: (if $cockpit == "yes" then {
                 cockpit: {rootCAs: ["/etc/traefik/cockpit/ca.crt"], serverName: "den-cockpit"}
             } else {} end),
@@ -244,9 +244,9 @@ write_routes() {
                 files: {loadBalancer: {servers: [{url: "http://nextcloud:80"}]}},
                 git: {loadBalancer: {servers: [{url: "http://forgejo:3000"}]}}
             } + (if $fluxer == "yes" then {chat: {loadBalancer: {servers: [{url: $chat}]}}} else {} end)
-              + (if $torrents == "yes" then {downloads: {loadBalancer: {servers: [{url: $qbit}]}}} else {} end))
+              + (if $torrents == "yes" then {downloads: {loadBalancer: {servers: [{url: $qbit}]}}} else {} end)
               + (if $dns_admin == "yes" then {dns: {loadBalancer: {servers: [{url: "http://dns:3000"}]}}} else {} end)
-              + (if $cockpit == "yes" then {server: {loadBalancer: {servers: [{url: "https://172.30.44.1:9090"}], serversTransport: "cockpit"}}} else {} end)
+              + (if $cockpit == "yes" then {server: {loadBalancer: {servers: [{url: "https://172.30.44.1:9090"}], serversTransport: "cockpit"}}} else {} end))
         }}' > "$candidate" || { rm -f "$candidate" "$merged"; return 1; }
     for custom in "$DEPLOY_DIR/private/routes-custom.json" "$DEPLOY_DIR/private/routes-addon.json"; do
         [[ -f "$custom" ]] || continue

@@ -30,7 +30,11 @@ jq -e '
     .http.routers.chat.middlewares == ["headers"] and
     all(.http.routers | to_entries[] | select(.key != "media" and .key != "chat");
         .value.middlewares[0] == "private") and
-    .http.services.media.loadBalancer.servers == [{"url":"http://jellyfin:8096"}]
+    .http.services.media.loadBalancer.servers == [{"url":"http://jellyfin:8096"}] and
+    .http.services.chat.loadBalancer.servers == [{"url":"http://172.30.44.1:29461"}] and
+    .http.services.downloads.loadBalancer.servers == [{"url":"http://qbittorrent:18427"}] and
+    .http.services.dns.loadBalancer.servers == [{"url":"http://dns:3000"}] and
+    .http.services.server.loadBalancer.servers == [{"url":"https://172.30.44.1:9090"}]
 ' "$DEPLOY_DIR/routes.json" >/dev/null
 write_network_guard > "$TEMP/tv.nft"
 grep -Fq 'ip saddr 192.168.60.0/24 goto tv' "$TEMP/tv.nft"
