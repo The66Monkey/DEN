@@ -13,7 +13,6 @@ TEMPLATE_IP=192.168.50.109
 TEMPLATE_STORAGE=/mnt/Storage
 # Host-side ports; keep in sync with templates/podman.
 JELLYFIN_PORT=34861 IMMICH_PORT=35127 NEXTCLOUD_PORT=36284 FORGEJO_PORT=33709 QBIT_PORT=37952
-CORE_UNITS=(den-jellyfin-local den-immich-local den-nextcloud-local den-forgejo-local)
 ALL_UNITS=(den-jellyfin-local den-immich-local den-immich-ml-local den-immich-db-local
     den-nextcloud-cron-local den-nextcloud-local den-nextcloud-db-local den-nextcloud-redis-local
     den-forgejo-local den-valkey-local den-qbittorrent-local)

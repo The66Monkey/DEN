@@ -7,8 +7,12 @@ log() { printf 'DEN: %s\n' "$*"; }
 # Deliberately uncommon ports for everything DEN itself chooses. TCP 80/443 stay
 # standard (HTTP-01 and default HTTPS URLs), and Fluxer's voice ports are upstream's.
 WIREGUARD_PORT=41873
+# These ports are consumed by other sourced libraries.
+# shellcheck disable=SC2034
 QBITTORRENT_WEBUI_PORT=18427
+# shellcheck disable=SC2034
 QBITTORRENT_PEER_PORT=36419
+# shellcheck disable=SC2034
 FLUXER_PROXY_PORT=29461
 
 read_settings() {
@@ -44,7 +48,7 @@ read_settings() {
 }
 
 request_ddns_token() {
-    local token attempt
+    local token _
     if [[ -n "${DESEC_TOKEN_FILE:-}" ]]; then
         [[ -f "$DESEC_TOKEN_FILE" && ! -L "$DESEC_TOKEN_FILE" ]] || fail 'DESEC_TOKEN_FILE must be a regular file, not a symlink.'
         [[ "$(stat -c %u "$DESEC_TOKEN_FILE")" == "$EUID" ]] || fail 'DESEC_TOKEN_FILE must be owned by the installer user (root with sudo).'
@@ -56,7 +60,7 @@ request_ddns_token() {
         return 0
     fi
     [[ -t 0 ]] || fail 'A deSEC API token is required; run the installer in an interactive terminal.'
-    for attempt in 1 2 3; do
+    for _ in 1 2 3; do
         read -r -s -p 'deSEC API token (DNS update access for this domain): ' token
         printf '\n' >&2
         if validate_desec_token "$token"; then

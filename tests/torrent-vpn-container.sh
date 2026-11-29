@@ -57,7 +57,7 @@ docker run -d --name "$NAME" --network "$NETWORK" --cap-add NET_ADMIN \
     -e FIREWALL=on -e FIREWALL_INPUT_PORTS=18427 -e DNS_ADDRESS=127.0.0.1 \
     -v "$TEMP/wg0.conf:/gluetun/wireguard/wg0.conf:ro,z" "$VPN_IMAGE" >/dev/null
 ready=no
-for attempt in {1..30}; do
+for _ in {1..30}; do
     if docker exec "$NAME" iptables -S OUTPUT 2>/dev/null | grep -Fxq -- '-P OUTPUT DROP'; then
         ready=yes
         break
