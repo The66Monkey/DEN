@@ -13,6 +13,7 @@ cp "$ROOT/templates/compose.yml" "$DEPLOY_DIR/compose.yml"
 mkdir -p "$DEPLOY_DIR/templates"
 cp "$ROOT/templates/compose.torrents.yml" "$ROOT/templates/compose.torrent-vpn.yml" \
     "$ROOT/templates/import-torrent-wireguard.py" "$ROOT/templates/torrent-resolv.conf" "$DEPLOY_DIR/templates/"
+grep -Fxq '          create_host_path: false' "$DEPLOY_DIR/templates/compose.torrent-vpn.yml"
 QBITTORRENT_ENABLED=yes
 QBITTORRENT_VPN_ENABLED=yes
 write_routes
@@ -42,7 +43,7 @@ jq -e '
     (.services["torrent-vpn"].image | test("@sha256:[a-f0-9]{64}$")) and
     (any(.services["torrent-vpn"].volumes[];
         .target == "/gluetun/wireguard/wg0.conf" and .read_only == true
-        and .bind.create_host_path == false and .bind.selinux == "z"))
+        and .bind.create_host_path != true and .bind.selinux == "z"))
 ' "$TEMP/compose.json" >/dev/null
 PYTHONDONTWRITEBYTECODE=1 python3 - "$ROOT" "$TEMP" <<'PY'
 import base64

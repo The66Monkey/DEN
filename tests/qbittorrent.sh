@@ -12,6 +12,7 @@ write_environment "$DEPLOY_DIR"
 cp "$ROOT/templates/compose.yml" "$DEPLOY_DIR/compose.yml"
 mkdir -p "$DEPLOY_DIR/templates"
 cp "$ROOT/templates/compose.torrents.yml" "$DEPLOY_DIR/templates/"
+grep -Fxq '          create_host_path: false' "$DEPLOY_DIR/templates/compose.torrents.yml"
 
 for enabled in no yes; do
     QBITTORRENT_ENABLED="$enabled"
@@ -40,7 +41,7 @@ for enabled in no yes; do
             (all(.services.qbittorrent.volumes[]; .type == "bind" and .bind.selinux == "z"))
             and (any(.services.jellyfin.volumes[];
                 .source == "/srv/den/downloads/complete" and .target == "/downloads/complete"
-                and .read_only == true and .bind.selinux == "z" and .bind.create_host_path == false))
+                and .read_only == true and .bind.selinux == "z" and .bind.create_host_path != true))
             and (all(.services.jellyfin.volumes[] | select(.target == "/media"); .read_only == true))
         ' "$TEMP/rendered.json" >/dev/null
         jq -e '
