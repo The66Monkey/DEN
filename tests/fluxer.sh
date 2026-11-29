@@ -14,7 +14,7 @@ LAN_IP=192.168.1.10
 LAN_CIDR=192.168.1.0/24
 FLUXER_ENABLED=no
 write_routes
-jq -e '(.http.routers | keys | sort) == ["files", "git", "home", "home-lan-ip", "media", "photos"]' "$DEPLOY_DIR/routes.json" >/dev/null
+jq -e '(.http.routers | keys | sort) == ["files", "git", "home", "home-lan-ip", "media", "photos", "server"]' "$DEPLOY_DIR/routes.json" >/dev/null
 FLUXER_ENABLED=yes
 write_routes
 jq -e '
