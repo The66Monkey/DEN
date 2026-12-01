@@ -18,6 +18,39 @@ customized notices are retained.
 DEN checks health hourly. Problems appear in the system journal and may show
 on SSH login; there are no email or phone alerts.
 If another operation is running, wait for it to finish.
+When `den.service` startup encounters the maintenance lock, systemd retries
+every 30 seconds. Other startup failures are not automatically retried.
+
+## Music
+
+Jellyfin is the default music server. Add a **Music** library pointing to
+`/media/music` in Jellyfin; the host directory is `/srv/den/media/music`.
+Install [Finamp](https://github.com/finamp-app/finamp) on your phone and connect it to
+`https://media.YOUR-DOMAIN/` with your Jellyfin account. Finamp is a client,
+not a server container.
+
+Navidrome is an optional DEN service using the same music directory read-only.
+Its database, users and cache are stored in `/srv/den/navidrome` and included
+in DEN backups. Navidrome accounts are separate from Jellyfin accounts.
+
+After updating DEN to a release containing Navidrome:
+
+1. Add `music` to the public DNS records and, for LAN use without VPN,
+   point `music.YOUR-DOMAIN` to DEN's LAN address in local DNS.
+   The deSEC token needs access to `music` and `_acme-challenge.music`.
+2. Set `NAVIDROME_ENABLED=yes` in `/opt/den/.env`.
+3. Run `sudo den music-setup`.
+4. Open **Navidrome - Music** on the DEN homepage and create the first
+   administrator account.
+
+The setup command starts only Navidrome and updates its private HTTPS route,
+homepage link, VPN DNS and DDNS. No container port is published on the host.
+To disable it, set `NAVIDROME_ENABLED=no` and rerun `sudo den music-setup`;
+its data and music files are retained. The next DDNS run omits disabled names
+but does not delete existing public records.
+
+For an empty library, check that music files exist under `/srv/den/media/music`
+and are readable by UID 1000, then inspect `sudo den logs navidrome`.
 
 ## Secondary cache storage
 
@@ -275,6 +308,9 @@ not only `nvidia-smi` output. Software transcoding remains the default.
 On the first of each month, between 04:00 and 04:30 server time, DEN updates
 itself, enabled Fluxer and Fedora. It takes backups and may reboot.
 Keep the storage disk connected. Missed maintenance runs when the timer resumes.
+`UPDATE_REPOSITORY` in `/opt/den/.env` selects the release source. SSH sources
+require noninteractive Git authentication and verified host keys for root,
+the updater's service account.
 
 Application versions and digests follow DEN releases. Shared-edge and DNS
 images are [updated separately](infrastructure.md).
@@ -374,8 +410,8 @@ Release maintainers: see [update contracts](architecture.md#release-updates).
 
 ## Separate add-ons
 
-AI chat, narration and their GPU power policy are maintained in the private
-[DEN+ repository](https://git.scandinavianhacking.dedyn.io/The66Monkey/DEN-plus), with a separate
+AI chat, narration and their GPU power policy are maintained separately in
+DEN-plus, with a separate
 `den-plus` command and settings. Core DEN neither provisions them nor accepts
 their configuration keys. See [add-on integration](addons.md) for lifecycle
 and backup contracts. Do not update an older enhanced server without following

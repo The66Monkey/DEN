@@ -19,7 +19,7 @@ read_settings() {
     local file="$1" line key value
     local -A seen=()
     [[ -f "$file" ]] || fail "Config not found: $file"
-    unset DOMAIN EMAIL LAN_IP LAN_CIDR MEDIA_MOUNT BACKUP_MOUNT ALLOW_SHARED_MEDIA_BACKUP KEEPASS_ENABLED FLUXER_ENABLED QBITTORRENT_ENABLED QBITTORRENT_VPN_ENABLED UPDATE_REPOSITORY ACME_CHALLENGE DB_PASSWORD NEXTCLOUD_ADMIN_PASSWORD RESTIC_PASSWORD
+    unset DOMAIN EMAIL LAN_IP LAN_CIDR MEDIA_MOUNT BACKUP_MOUNT ALLOW_SHARED_MEDIA_BACKUP KEEPASS_ENABLED FLUXER_ENABLED QBITTORRENT_ENABLED QBITTORRENT_VPN_ENABLED NAVIDROME_ENABLED UPDATE_REPOSITORY ACME_CHALLENGE DB_PASSWORD NEXTCLOUD_ADMIN_PASSWORD RESTIC_PASSWORD
     MEDIA_MOUNT=
     SECONDARY_CACHE_ENABLED=no
     TV_CIDR=
@@ -30,13 +30,14 @@ read_settings() {
     FLUXER_ENABLED=no
     QBITTORRENT_ENABLED=no
     QBITTORRENT_VPN_ENABLED=no
+    NAVIDROME_ENABLED=no
     UPDATE_REPOSITORY=https://github.com/The66Monkey/DEN.git
     while IFS= read -r line || [[ -n "$line" ]]; do
         [[ -z "$line" || "$line" == \#* ]] && continue
         [[ "$line" == *=* ]] || fail 'Use unquoted KEY=value lines in config.'
         key="${line%%=*}"; value="${line#*=}"
         case "$key" in
-            DOMAIN|EMAIL|LAN_IP|LAN_CIDR|TV_CIDR|COCKPIT_ENABLED|MEDIA_MOUNT|SECONDARY_CACHE_ENABLED|BACKUP_MOUNT|ALLOW_SHARED_MEDIA_BACKUP|KEEPASS_ENABLED|FLUXER_ENABLED|QBITTORRENT_ENABLED|QBITTORRENT_VPN_ENABLED|UPDATE_REPOSITORY|ACME_CHALLENGE|DB_PASSWORD|NEXTCLOUD_ADMIN_PASSWORD|RESTIC_PASSWORD) ;;
+            DOMAIN|EMAIL|LAN_IP|LAN_CIDR|TV_CIDR|COCKPIT_ENABLED|MEDIA_MOUNT|SECONDARY_CACHE_ENABLED|BACKUP_MOUNT|ALLOW_SHARED_MEDIA_BACKUP|KEEPASS_ENABLED|FLUXER_ENABLED|QBITTORRENT_ENABLED|QBITTORRENT_VPN_ENABLED|NAVIDROME_ENABLED|UPDATE_REPOSITORY|ACME_CHALLENGE|DB_PASSWORD|NEXTCLOUD_ADMIN_PASSWORD|RESTIC_PASSWORD) ;;
             AI_*|AUDIOBOOKS_*|NVIDIA_POWER_LIMIT_W|NVIDIA_GPU_ID) fail 'AI, audiobook and power settings moved to DEN-plus; follow its migration guide before updating core DEN.' ;;
             *) fail "Unknown config key: $key" ;;
         esac
@@ -100,6 +101,7 @@ review_installation() {
         printf '  Shared media/backup storage: allowed.\n'
     fi
     printf '\nOptional services\n  KeePass: %s\n  Fluxer: %s\n  qBittorrent: %s\n' "$KEEPASS_ENABLED" "$FLUXER_ENABLED" "$QBITTORRENT_ENABLED"
+    printf '  Navidrome: %s\n' "${NAVIDROME_ENABLED:-no}"
     printf '  Cockpit integration: %s\n' "$COCKPIT_ENABLED"
     if [[ -n "${TV_CIDR:-}" ]]; then
         printf '  Isolated TV network: %s (DNS and Jellyfin only; router isolation required).\n' "$TV_CIDR"
@@ -222,6 +224,7 @@ validate_settings() {
     [[ "${COCKPIT_ENABLED:-yes}" == yes || "${COCKPIT_ENABLED:-yes}" == no ]] || fail 'COCKPIT_ENABLED must be yes or no.'
     [[ "$FLUXER_ENABLED" == yes || "$FLUXER_ENABLED" == no ]] || fail 'FLUXER_ENABLED must be yes or no.'
     [[ "$QBITTORRENT_ENABLED" == yes || "$QBITTORRENT_ENABLED" == no ]] || fail 'QBITTORRENT_ENABLED must be yes or no.'
+    [[ "${NAVIDROME_ENABLED:-no}" == yes || "${NAVIDROME_ENABLED:-no}" == no ]] || fail 'NAVIDROME_ENABLED must be yes or no.'
     [[ "${QBITTORRENT_VPN_ENABLED:-no}" == yes || "${QBITTORRENT_VPN_ENABLED:-no}" == no ]] || fail 'QBITTORRENT_VPN_ENABLED must be yes or no.'
     [[ "${QBITTORRENT_VPN_ENABLED:-no}" != yes || "$QBITTORRENT_ENABLED" == yes ]] || fail 'Enable qBittorrent before its outbound VPN.'
     [[ "${ALLOW_SHARED_MEDIA_BACKUP:-no}" == yes || "${ALLOW_SHARED_MEDIA_BACKUP:-no}" == no ]] || fail 'ALLOW_SHARED_MEDIA_BACKUP must be yes or no.'
@@ -276,14 +279,15 @@ write_environment() {
     TV_CIDR="${TV_CIDR:-}"
     COCKPIT_ENABLED="${COCKPIT_ENABLED:-yes}"
     SECONDARY_CACHE_ENABLED="${SECONDARY_CACHE_ENABLED:-no}"
-    for key in DOMAIN EMAIL LAN_IP LAN_CIDR TV_CIDR COCKPIT_ENABLED MEDIA_MOUNT SECONDARY_CACHE_ENABLED BACKUP_MOUNT ALLOW_SHARED_MEDIA_BACKUP KEEPASS_ENABLED FLUXER_ENABLED QBITTORRENT_ENABLED QBITTORRENT_VPN_ENABLED UPDATE_REPOSITORY ACME_CHALLENGE; do
+    NAVIDROME_ENABLED="${NAVIDROME_ENABLED:-no}"
+    for key in DOMAIN EMAIL LAN_IP LAN_CIDR TV_CIDR COCKPIT_ENABLED MEDIA_MOUNT SECONDARY_CACHE_ENABLED BACKUP_MOUNT ALLOW_SHARED_MEDIA_BACKUP KEEPASS_ENABLED FLUXER_ENABLED QBITTORRENT_ENABLED QBITTORRENT_VPN_ENABLED NAVIDROME_ENABLED UPDATE_REPOSITORY ACME_CHALLENGE; do
         printf '%s=%s\n' "$key" "${!key}"
     done > "$destination/.env"
     printf 'DB_PASSWORD=%s\nNEXTCLOUD_ADMIN_PASSWORD=%s\nRESTIC_PASSWORD=%s\n' \
         "$DB_PASSWORD" "$NEXTCLOUD_ADMIN_PASSWORD" "$RESTIC_PASSWORD" >> "$destination/.env"
     chmod 600 "$destination/.env"
-    printf 'DOMAIN=%s\nFLUXER_ENABLED=%s\nQBITTORRENT_ENABLED=%s\nCOCKPIT_ENABLED=%s\nDESEC_TOKEN=%s\n' \
-        "$DOMAIN" "$FLUXER_ENABLED" "$QBITTORRENT_ENABLED" "$COCKPIT_ENABLED" "$DESEC_TOKEN" > "$destination/private/ddns.env"
+    printf 'DOMAIN=%s\nFLUXER_ENABLED=%s\nQBITTORRENT_ENABLED=%s\nNAVIDROME_ENABLED=%s\nCOCKPIT_ENABLED=%s\nDESEC_TOKEN=%s\n' \
+        "$DOMAIN" "$FLUXER_ENABLED" "$QBITTORRENT_ENABLED" "$NAVIDROME_ENABLED" "$COCKPIT_ENABLED" "$DESEC_TOKEN" > "$destination/private/ddns.env"
     chmod 600 "$destination/private/ddns.env"
     if [[ "$ACME_CHALLENGE" == dns-desec ]]; then
         printf '%s\n' "$DESEC_TOKEN" > "$destination/private/desec-token"

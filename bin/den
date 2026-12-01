@@ -23,6 +23,7 @@ Usage: sudo den <command>
   logs [service]                   Show the last 100 log lines
   tv-setup                         Apply saved isolated-TV DNS/Jellyfin access policy
   cockpit-setup                    Apply saved Cockpit integration and VPN DNS
+  music-setup                      Apply saved optional Navidrome setting and DNS
   torrent-vpn <profile|wait|off>     Import outbound WireGuard, wait blocked, or explicitly use direct traffic
   backup                           Take an encrypted, consistent snapshot
   snapshots                        List DEN snapshots
@@ -59,8 +60,15 @@ fi
 exec 9>/run/lock/den.lock
 if [[ "$ACTION" == auto-update ]]; then
     flock -w 21600 9 || fail 'Timed out waiting for another DEN operation.'
-elif ! flock -n 9; then
-    if [[ "$ACTION" == check ]]; then
+elif flock -n -E 75 9; then
+    :
+else
+    lock_status=$?
+    if [[ "$lock_status" == 75 && "$ACTION" == start ]]; then
+        printf 'DEN: Another DEN operation is running; service startup will retry after maintenance.\n' >&2
+        exit 75
+    fi
+    if [[ "$lock_status" == 75 && "$ACTION" == check ]]; then
         log 'Health check skipped while maintenance is running.'
         exit 0
     fi
@@ -71,7 +79,7 @@ for secret in DB_PASSWORD NEXTCLOUD_ADMIN_PASSWORD RESTIC_PASSWORD; do
     [[ -n "${!secret:-}" ]] || fail "Missing deployment secret: $secret"
 done
 case "$ACTION" in
-    start|stop|status|check|backup|snapshots|verify-backup|prune|git-admin|keepass-password|keepass-sync|fluxer-status|fluxer-upgrade|auto-update|tv-setup|cockpit-setup)
+    start|stop|status|check|backup|snapshots|verify-backup|prune|git-admin|keepass-password|keepass-sync|fluxer-status|fluxer-upgrade|auto-update|tv-setup|cockpit-setup|music-setup)
         [[ $# == 0 ]] || fail "$ACTION takes no arguments."
         ;;
     logs) [[ $# -le 1 ]] || fail 'logs takes at most one service.' ;;
@@ -111,6 +119,7 @@ case "$ACTION" in
     fluxer-status) fluxer_status ;;
     tv-setup) tv_setup ;;
     cockpit-setup) cockpit_setup ;;
+    music-setup) music_setup ;;
     fluxer-upgrade) fluxer_upgrade ;;
     update) update_release "$1" ;;
     auto-update) automatic_update ;;

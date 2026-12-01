@@ -66,4 +66,33 @@ STATE=inactive
 : > "$CALLS"
 if verify_boot >/dev/null 2>&1; then exit 1; fi
 ! grep -q 'systemctl start' "$CALLS"
+
+run_lock() (
+    ACTION="$1"
+    source "$ROOT/lib/core.sh"
+    source <(sed -n '/^exec 9>/,/^read_settings/{ /^read_settings/d; p; }' "$ROOT/bin/den" |
+        sed "s|/run/lock/den.lock|$TEMP/den.lock|")
+)
+exec 8>"$TEMP/den.lock"
+flock -n 8
+status=0
+run_lock start >"$TEMP/lock-output" 2>&1 || status=$?
+[[ "$status" == 75 ]]
+grep -Fq 'service startup will retry after maintenance' "$TEMP/lock-output"
+run_lock check >"$TEMP/lock-output"
+grep -Fq 'Health check skipped' "$TEMP/lock-output"
+status=0
+run_lock stop >/dev/null 2>&1 || status=$?
+[[ "$status" == 1 ]]
+flock -u 8
+exec 8>&-
+run_lock start
+(
+    flock() { return 71; }
+    for action in start check; do
+        status=0
+        run_lock "$action" >/dev/null 2>&1 || status=$?
+        [[ "$status" == 1 ]]
+    done
+)
 printf 'Post-boot recovery, strict HTTPS, bounded retries and non-restart checks passed.\n'

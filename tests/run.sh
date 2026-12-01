@@ -15,6 +15,7 @@ bash tests/ddns.sh
 bash tests/firewall.sh
 bash tests/tv.sh
 bash tests/media.sh
+bash tests/music.sh
 bash tests/compose.sh
 bash tests/infrastructure.sh
 bash tests/homepage.sh

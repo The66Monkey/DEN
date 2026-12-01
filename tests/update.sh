@@ -96,6 +96,12 @@ grep -Fxq storage "$CALLS"
 [[ "$(grep -n '^backup$' "$CALLS" | cut -d: -f1)" -lt "$(grep -n '^storage$' "$CALLS" | cut -d: -f1)" ]]
 [[ "$(grep -n '^storage$' "$CALLS" | cut -d: -f1)" -lt "$(grep -n '^start$' "$CALLS" | cut -d: -f1)" ]]
 QBITTORRENT_ENABLED=no
+NAVIDROME_ENABLED=yes
+: > "$CALLS"
+update_release "$SOURCE_DIR" >/dev/null
+grep -Fxq storage "$CALLS"
+[[ "$(grep -n '^storage$' "$CALLS" | cut -d: -f1)" -lt "$(grep -n '^start$' "$CALLS" | cut -d: -f1)" ]]
+NAVIDROME_ENABLED=no
 : > "$CALLS"
 if FAIL_HOME=yes update_release "$SOURCE_DIR" >/dev/null; then fail 'Failed homepage generation returned success.'; fi
 if grep -Fxq start "$CALLS"; then fail 'Apps started after failed homepage generation.'; fi

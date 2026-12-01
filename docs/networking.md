@@ -20,6 +20,7 @@ For LAN devices without VPN, set local DNS as described below.
    | `git` | Forgejo |
    | `chat` | Optional Fluxer |
    | `downloads` | Optional qBittorrent |
+   | `music` | Optional Navidrome |
 
 3. Create an API token for DNS updates. DEN asks for it during installation.
    With `ACME_CHALLENGE=dns-desec`, allow certificate challenge TXT changes too.

@@ -7,6 +7,7 @@ STATE_FILE="${1:?Usage: ddns-update.sh <state-file>}"
 : "${DESEC_TOKEN:?DESEC_TOKEN is required}"
 : "${FLUXER_ENABLED:=no}"
 : "${QBITTORRENT_ENABLED:=no}"
+: "${NAVIDROME_ENABLED:=no}"
 : "${COCKPIT_ENABLED:=yes}"
 
 valid_ipv4() {
@@ -34,6 +35,9 @@ if [[ "$FLUXER_ENABLED" == yes ]]; then
 fi
 if [[ "$QBITTORRENT_ENABLED" == yes ]]; then
     hostnames+=",downloads.$DOMAIN"
+fi
+if [[ "$NAVIDROME_ENABLED" == yes ]]; then
+    hostnames+=",music.$DOMAIN"
 fi
 if [[ "$COCKPIT_ENABLED" == yes ]]; then
     hostnames+=",server.$DOMAIN"

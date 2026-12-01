@@ -90,6 +90,23 @@ services:
       retries: 10
       start_period: 120s
 
+  navidrome:
+    <<: *service
+    profiles: [music]
+    image: navidrome/navidrome:0.65.0@sha256:9e53a54af883627d7c4ca54a7a11c804e4b89844544eb715656fa93badce0ce4
+    user: '1000:1000'
+    environment:
+      ND_SCANSCHEDULE: '@every 1h'
+    volumes:
+      - /srv/den/navidrome:/data:z
+      - /srv/den/media/music:/music:ro,z
+    healthcheck:
+      test: [CMD, curl, -fsS, http://localhost:4533/ping]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
   immich-server:
     <<: *service
     image: ghcr.io/immich-app/immich-server:v3.3.5@sha256:485d546a2e31d6a8b4db8423fcba5c109de8c218d93410af115fd1ccfc4352a6

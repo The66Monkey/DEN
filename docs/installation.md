@@ -94,7 +94,7 @@ DEN does not upgrade it, enroll Secure Boot keys or enable GPU passthrough.
 - [ ] Create these **A records**, each pointing to your router's **public IPv4**:
   `vpn`, `home`, `media`, `photos`, `files`, `git`.
   Add `server` for the default Cockpit integration.
-  Add `downloads` for qBittorrent and `chat` for Fluxer if wanted.
+  Add `downloads` for qBittorrent, `music` for Navidrome and `chat` for Fluxer if wanted.
   Do not add AAAA records for DEN names.
 - [ ] Create a deSEC API token with permission to update those records and
   create/delete certificate challenge TXT records. Keep it ready for installation.

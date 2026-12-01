@@ -9,6 +9,8 @@ Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/local/bin/den start
 ExecStop=/usr/local/bin/den stop
+RestartForceExitStatus=75
+RestartSec=30s
 TimeoutStartSec=1000
 TimeoutStopSec=300
 

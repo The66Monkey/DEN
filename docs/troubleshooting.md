@@ -27,6 +27,7 @@ systemctl --failed
 | Backup fails or disk is full | Check `df -h` and `journalctl -u den-backup.service -n 50`. See [backups](backup.md). |
 | Secondary storage missing / Docker or DEN will not start | Reconnect the configured disk. Check `findmnt /srv/den/media`, `findmnt /srv/den/downloads` and enabled [cache mounts](operations.md#secondary-cache-storage), then `systemctl status docker den`. Docker's storage gate also affects independent DNS/edge. |
 | Update failed | Read `journalctl -u den-update.service -n 50`. Do not remove its marker or downgrade database images; see [recovery](backup.md#recover-after-a-bad-update). |
+| Update reports `Host key verification failed` | Check `UPDATE_REPOSITORY` in `/opt/den/.env`. Use the release source's HTTPS URL or configure root's verified SSH host keys and Git authentication. |
 
 Do not delete `/opt/den/.env`, data folders or backups to retry setup.
 Do not disable SELinux or the firewall. Failed installation does not yet support

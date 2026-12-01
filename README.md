@@ -11,7 +11,7 @@ Use the apps from your phone or computer; no desktop is needed on the server.
 
 ## What You Get
 
-- **Jellyfin** — watch movies, TV and music.
+- **Jellyfin** — watch movies and TV, and stream music with Finamp.
 - **Immich** — upload and browse phone photos.
 - **Nextcloud** — sync and share files.
 - **Forgejo** — keep your Git projects at home.
@@ -23,7 +23,8 @@ Use the apps from your phone or computer; no desktop is needed on the server.
   SSH instructions and this README.
 
 **Optional:** qBittorrent with a separate torrent-only provider VPN, Fluxer for
-chat and calls, and a KeePassXC-compatible password vault.
+chat and calls, a KeePassXC-compatible password vault, and
+[Navidrome music streaming](docs/operations.md#music).
 When Fluxer is enabled, the home page links to both its main chat interface and
 administration at `https://chat.YOUR-DOMAIN/admin`.
 
