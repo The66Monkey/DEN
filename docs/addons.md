@@ -57,6 +57,3 @@ guidance rather than silently disabling working services. Back up and follow
 [DEN+'s migration guide](https://git.scandinavianhacking.dedyn.io/The66Monkey/DEN-plus/src/branch/main/docs/migration.md)
 **before** replacing the live core deployment. Preserve add-on data and secrets;
 standalone installations require explicit migration, not automatic adoption.
-
-The repository split itself makes no live-server changes. DEN+'s source is public
-on local Forgejo by choice; do not publish deployment secrets or SSH keys.

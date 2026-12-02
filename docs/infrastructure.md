@@ -51,8 +51,7 @@ The existing `den_home` network must exist before starting infrastructure.
    locations. The edge retains `172.30.44.2`, which Nextcloud already trusts.
    It also provides a `business` resolver using deSEC DNS-01, stored separately
    in `business-acme.json`. The business resolver uses the existing deSEC token.
-   Existing business certificates remain
-   in this store, and future renewals use DNS-01. Only one running proxy may
+   Business certificates in this store use DNS-01 for renewal. Only one proxy may
    write a given ACME file; never share one writable file between proxies.
    Backend TLS-ALPN challenges must pass through the edge unchanged; do not
    run a competing TLS-ALPN ACME challenge for the same hostnames. A backend
@@ -227,17 +226,8 @@ custom routes. Recovery restores `private/` and `/srv/den`, then requires the
 network and the infrastructure unit to be recreated/enabled explicitly before
 clients depend on it. Do not initialize a fresh AdGuard over a migrated config.
 
-After router/client verification, stop and disable restart for the old DNS
-container, remove any temporary reverse chat route on the business proxy, and
-retain the business proxy as a LAN backend. Review legacy VPN DNS dependencies
-before retiring old DNS: an old VPN profile may still explicitly use it.
-Also check host OS resolver settings and persistent DHCP/network configuration;
-the business VM itself may still point at its retired DNS listener.
-If an old VPN uses its own CoreDNS forwarder, point that forwarder at DEN and
-restart only its DNS service where supported; existing peer keys/profiles need
-not change. Remove the old DNS container's `depends_on` relationship and place
-that service behind a disabled legacy profile with `restart: "no"` so VM
-maintenance cannot silently bring it back.
-Do not delete VM data, old VPN keys or rollback archives as part of this cutover.
-To roll back, restore router forwarding and DHCP DNS to their previous targets
-and restart old DNS before stopping the new infrastructure.
+When replacing an old DNS service, check VPN profiles, forwarding resolvers and
+host DHCP/network configuration for dependencies on it. Disable its automatic
+restart after clients have moved. To roll back, restore router forwarding and
+DHCP DNS to the previous targets and restart old DNS before stopping the new
+infrastructure.

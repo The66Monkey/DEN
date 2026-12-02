@@ -19,10 +19,10 @@ printf 'ACCEPTED:%s:%s\\n' "$DOMAIN" "$SERVER_HOSTNAME"
 '''
 
 
-def interactive(settings, actions, term="xterm"):
+def interactive(settings, actions, term="xterm", command=COMMAND):
     master, slave = pty.openpty()
     process = subprocess.Popen(
-        ["bash", "-c", COMMAND, "bash", str(ROOT), str(settings)],
+        ["bash", "-c", command, "bash", str(ROOT), str(settings)],
         stdin=slave, stdout=slave, stderr=slave,
         env={**os.environ, "TERM": term},
     )
@@ -138,5 +138,134 @@ with tempfile.TemporaryDirectory() as temporary:
         expected = ("downloads stay blocked" if protected == "yes"
                     else "trackers and peers see your normal public IP")
         assert expected in result.stdout
+
+    guided_command = '''
+ROOT="$1"
+source "$ROOT/lib/core.sh"
+source "$ROOT/lib/setup.sh"
+check_host() {
+    printf 'HOST-CHECK:%s:%s\\n' "$DOMAIN" "$BACKUP_MOUNT"
+    [[ "$BACKUP_MOUNT" != /mnt/bad ]] || fail 'Mount your separate backup disk first.'
+}
+ensure_backup_mount() { printf 'BACKUP-CHECK\\n'; }
+ip() { printf '2: eth0 inet 192.168.1.10/24 scope global eth0\\n'; }
+getent() { return 1; }
+guided_installation
+printf 'ACCEPTED:%s:%s:%s:%s:%s:%s\\n' "$DOMAIN" "$BACKUP_MOUNT" "$MEDIA_MOUNT" "$ALLOW_SHARED_MEDIA_BACKUP" "$FLUXER_ENABLED" "$SERVER_HOSTNAME"
+'''
+    def fields(domain=b"example.net\n", backup=b"\n", media=b"\n",
+               advanced=b"\n", hostname=b"\n"):
+        return [
+            ("Public domain (lowercase, e.g. example.net)", domain, None),
+            ("Certificate email", b"admin@example.net\n", None),
+            ("Server LAN IPv4 address", b"192.168.1.10\n", None),
+            ("Trusted LAN subnet", b"192.168.1.0/24\n", None),
+            ("Mounted backup disk path", backup, None),
+            ("Mounted media disk path", media, None),
+            ("Server hostname (one label)", hostname, None),
+            ("Configure optional services and advanced settings", advanced, None),
+        ]
+
+    status, output = interactive(settings, fields(backup=b"/mnt/bad\n") + [
+        ("Review settings and retry", b"yes\n", None),
+    ] + fields(domain=b"\n", backup=b"/mnt/den-backup\n") + [
+        ("Accept and install (A), edit settings (E), or cancel (C):", b"E\n", None),
+    ] + fields(domain=b"changed.example.net\n") + [
+        ("Accept and install (A), edit settings (E), or cancel (C):", b"A\n", None),
+    ], command=guided_command)
+    assert status == 0, output
+    assert "Mount your separate backup disk first" in output
+    assert "HOST-CHECK:changed.example.net:/mnt/den-backup" in output
+    assert "Detected one private IPv4 address and subnet" in output
+    assert "BACKUP-CHECK" in output
+    assert "ACCEPTED:changed.example.net:/mnt/den-backup::no:no:FedoraDEN" in output
+    assert "did not resolve" in output and "have not been tested" in output
+
+    status, output = interactive(settings, fields(domain=b"INVALID\n") + fields(
+        domain=b"valid.example.net\n", hostname=b"bad hostname\n",
+    ) + fields(domain=b"\n", hostname=b"den-server\n") + [
+        ("Accept and install (A), edit settings (E), or cancel (C):", b"A\n", None),
+    ], command=guided_command)
+    assert status == 0, output
+    assert "Use a public DNS domain" in output
+    assert "Invalid hostname" in output
+    assert "ACCEPTED:valid.example.net:/mnt/den-backup::no:no:den-server" in output
+    assert output.count("HOST-CHECK:") == 1
+
+    shared = fields(media=b"/mnt/den-backup\n", advanced=b"yes\n")
+    shared[6:6] = [
+        ("Place Jellyfin and Immich caches", b"yes\n", None),
+        ("Allow media and backups on the same filesystem", b"yes\n", None),
+    ]
+    shared += [
+        ("Enable KeePass vault", b"\n", None),
+        ("Enable public Fluxer", b"yes\n", None),
+        ("Enable qBittorrent", b"\n", None),
+        ("Enable Navidrome", b"\n", None),
+        ("Enable DEN Cockpit integration", b"\n", None),
+        ("Certificate challenge", b"\n", None),
+        ("Automatic update Git repository", b"\n", None),
+        ("Isolated TV subnet", b"\n", None),
+        ("Accept and install (A), edit settings (E), or cancel (C):", b"A\n", None),
+    ]
+    status, output = interactive(settings, shared, command=guided_command)
+    assert status == 0, output
+    assert "ACCEPTED:example.net:/mnt/den-backup:/mnt/den-backup:yes:yes:FedoraDEN" in output
+    assert "PUBLIC chat/calls" in output and "Public Fluxer also requires" in output
+
+    torrent = fields(advanced=b"yes\n") + [
+        ("Enable KeePass vault", b"\n", None),
+        ("Enable public Fluxer", b"\n", None),
+        ("Enable qBittorrent", b"yes\n", None),
+        ("Require a torrent-only VPN profile", b"yes\n", None),
+        ("Enable Navidrome", b"\n", None),
+        ("Enable DEN Cockpit integration", b"\n", None),
+        ("Certificate challenge", b"\n", None),
+        ("Automatic update Git repository", b"\n", None),
+        ("Isolated TV subnet", b"\n", None),
+        ("Accept and install (A), edit settings (E), or cancel (C):", b"A\n", None),
+    ]
+    status, output = interactive(settings, torrent, command=guided_command)
+    assert status == 0, output
+    assert "downloads stay blocked until a provider profile is imported" in output
+
+    status, output = interactive(settings, fields() + [
+        ("Accept and install (A), edit settings (E), or cancel (C):", b"C\n", None),
+    ], command=guided_command)
+    assert status == 0 and "ACCEPTED:" not in output
+
+    status, output = interactive(settings, [
+        ("Public domain (lowercase, e.g. example.net)", b"\x04", None),
+    ], command=guided_command)
+    assert status != 0 and "ACCEPTED:" not in output
+
+    result = subprocess.run(
+        ["bash", "-c", guided_command, "bash", str(ROOT)],
+        input="", capture_output=True, text=True,
+    )
+    assert result.returncode != 0 and "requires an interactive terminal" in result.stderr
+
+    network_command = '''
+source "$1/lib/core.sh"
+source "$1/lib/setup.sh"
+address_output="$2"
+ip() { printf '%s\\n' "$address_output"; }
+LAN_IP= LAN_CIDR=
+setup_suggest_network
+printf 'NETWORK:%s:%s\\n' "$LAN_IP" "$LAN_CIDR"
+'''
+    single = "2: eth0 inet 192.168.10.77/20 scope global eth0"
+    result = subprocess.run(
+        ["bash", "-c", network_command, "bash", str(ROOT), single],
+        capture_output=True, text=True, check=True,
+    )
+    assert "NETWORK:192.168.10.77:192.168.0.0/20" in result.stdout
+    result = subprocess.run(
+        ["bash", "-c", network_command, "bash", str(ROOT),
+         single + "\n3: eth1 inet 10.1.2.3/24 scope global eth1"],
+        capture_output=True, text=True, check=True,
+    )
+    assert "NETWORK::" in result.stdout
+    assert "unambiguous private LAN" in result.stdout
 
 print("DEN terminal review, restart validation, cancel, EOF and unattended checks passed.")

@@ -18,6 +18,7 @@ For LAN devices without VPN, set local DNS as described below.
    | `photos` | Immich |
    | `files` | Nextcloud |
    | `git` | Forgejo |
+   | `server` | Cockpit (enabled by default) |
    | `chat` | Optional Fluxer |
    | `downloads` | Optional qBittorrent |
    | `music` | Optional Navidrome |
@@ -42,8 +43,7 @@ as `"example text"`. Certificate TXT records under `_acme-challenge` are managed
 by the ACME client in `dns-desec` mode; do not edit or remove them during issuance
 or renewal. A certificate challenge record is not an app's A record.
 
-Do not wipe an existing DNS zone. Keep its NS records and records needed by
-other services, and export the records before migration changes.
+Keep existing NS records and records needed by other services.
 
 DEN and BASM can share a zone with separate API tokens and non-overlapping
 record permissions: DEN owns the names listed above, while BASM normally owns
@@ -89,9 +89,8 @@ Other HTTPS apps retain their LAN/VPN allowlist even though TCP 443 is reachable
 Traefik handles chat/API WebSockets as well as HTTPS.
 
 Calls use TCP 7881 and UDP 7882 directly, not the web proxy. Rexctl/LiveKit
-automatically discovers the public voice IP. Installation no longer forces a
-LAN address; updates and recovery remove the previous `voice.public_ip` override.
-If the WAN IP changes, DNS refreshes automatically; if calls advertise a stale
+automatically discovers the public voice IP. If the WAN IP changes, DNS
+refreshes automatically; if calls advertise a stale
 address, restart Fluxer and test again:
 
 ```bash
@@ -105,12 +104,6 @@ voice address. A VPN alone does not guarantee this; verify home-to-outside calls
 as well as calls between external networks.
 STUN discovery is not a relay: restrictive client networks may need an upstream
 TURN setup, which DEN does not provision.
-
-**Existing installs:** applying this release with Fluxer enabled changes chat
-from private to public and may restart Fluxer while resetting voice discovery.
-Review router forwarding before updating. This does not migrate a BASM Fluxer
-instance or change its domain; retain your current instance until a separate,
-backup-based migration and cutover are ready.
 
 ## Router and Local DNS
 
@@ -127,22 +120,15 @@ Separately installed applications manage their own exact LAN DNS rewrites,
 private routes and certificate prerequisites. Core DDNS only manages core app
 names. See [add-on integration](addons.md); never make an extra application
 public by broadening the core LAN/VPN allowlist.
-The installer and `vpn-add` now generate `vpn.DOMAIN` endpoints. Existing device
-profiles using `home.DOMAIN` must be edited before adding a private `home` rewrite:
-replace only the endpoint hostname, preserving the port, keys and AllowedIPs.
-Test a disconnect/reconnect on mobile data. Saved server profiles do not update
-already-imported device profiles; older KeePass attachments may also retain
-the old endpoint. No key rotation or new peer is needed for a hostname edit.
-
-Add `home.example.net` to the private DEN app records after that transition.
-The home page includes service links, LAN SSH instructions, the mascot and a
-GitHub link.
-It retains the LAN/VPN allowlist even when chat is public.
+For older device profiles using `home.DOMAIN` as their VPN endpoint, change the
+endpoint to `vpn.DOMAIN` before adding a private `home` rewrite. Preserve the
+port, keys and AllowedIPs; update each imported profile separately.
+The home page remains LAN/VPN-only even when chat is public.
 Devices must use the private resolver; browser Secure DNS can bypass it.
 If the router has no local DNS overrides, use WireGuard or add these entries
 to each computer's hosts file.
 
-DEN's VPN DNS now overrides only enabled DEN service names, not the entire
+DEN's VPN DNS overrides only enabled DEN service names, not the entire
 domain. Other names, including `vpn` and BASM services, resolve upstream unless
 an administrator supplies explicit coexistence records. Existing deployments
 need a reviewed DNS configuration update; do not rerun `write_vpn` or the
@@ -163,12 +149,8 @@ When DEN runs independent AdGuard infrastructure, add
 See [AdGuard administration and device filtering](infrastructure.md#adguard-administration-dnsexamplecom).
 This name stays out of public DDNS; it points to the shared edge, not the BASM VM.
 
-On the ASUS RT-AX58U, configure **LAN > DHCP Server > DNS and WINS Server
-Setting > DNS Server** to the private resolver's LAN address. Leave a second public DNS blank.
-If shown, disable **Advertise router's IP in addition to user-specified DNS**.
-DNS Director/Filter rules forcing CleanBrowsing directly must not bypass AdGuard;
-disable that redirect or set an appropriate custom resolver after reviewing
-device exceptions. WAN DNS can remain separate. Renew DHCP/reconnect Wi-Fi and
+Configure your router's DHCP DNS to use the private resolver. Renew DHCP or
+reconnect Wi-Fi and
 clear resolver/browser caches. Test with VPN off: `nslookup home.DOMAIN` must
 return DEN's LAN address, while `nslookup vpn.DOMAIN` must return the public IP.
 IPv6-advertised DNS and browser Secure DNS can also bypass private rewrites.
@@ -183,8 +165,7 @@ Public DNS may send you to another server, even from home.
 If `home.DOMAIN` shows `TRAEFIK DEFAULT CERT` but direct LAN access with that
 hostname serves a trusted certificate, the browser is reaching the wrong
 reverse proxy, not a broken DEN certificate. Use DEN's VPN DNS or a per-device
-hosts entry for the home page (`SERVER-LAN-IP home.DOMAIN`). First migrate legacy
-`home.DOMAIN` VPN endpoints to `vpn.DOMAIN` as described above.
+hosts entry for the home page (`SERVER-LAN-IP home.DOMAIN`).
 Do not change the public endpoint record to a private IP.
 Do not install a default self-signed proxy certificate as trusted or use browser
 exceptions as the normal access procedure.

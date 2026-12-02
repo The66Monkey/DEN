@@ -2,6 +2,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$ROOT/lib/core.sh"
+source "$ROOT/lib/setup.sh"
 source "$ROOT/lib/deploy.sh"
 source "$ROOT/lib/hosts/fedora.sh"
 source "$ROOT/lib/keepass.sh"
@@ -11,11 +12,16 @@ source "$ROOT/lib/maintenance.sh"
 DEPLOY_DIR=/opt/den
 DATA_DIR=/srv/den
 if [[ "${1:-}" == --help || "${1:-}" == -h ]]; then
-    printf 'Usage: sudo bash install.sh /path/to/den.env\nInstalls the fixed DEN stack on Fedora Server. Read docs/installation.md first.\n'
+    printf 'Usage: sudo bash install.sh [--guided | /path/to/den.env]\nInstalls the fixed DEN stack on Fedora Server. Read docs/installation.md first.\n'
     exit 0
 fi
-[[ $# == 1 ]] || fail 'Supply a config file; see config/example.env.'
-prepare_installation "$1"
+if [[ $# == 0 || ( $# == 1 && "$1" == --guided ) ]]; then
+    guided_installation
+elif [[ $# == 1 ]]; then
+    prepare_installation "$1"
+else
+    fail 'Use --guided or supply a config file; see config/example.env.'
+fi
 request_ddns_token
 setup_section 'Installing DEN - packages and deployment'
 install_packages

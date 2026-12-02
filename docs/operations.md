@@ -33,7 +33,7 @@ Navidrome is an optional DEN service using the same music directory read-only.
 Its database, users and cache are stored in `/srv/den/navidrome` and included
 in DEN backups. Navidrome accounts are separate from Jellyfin accounts.
 
-After updating DEN to a release containing Navidrome:
+To enable Navidrome on an existing installation:
 
 1. Add `music` to the public DNS records and, for LAN use without VPN,
    point `music.YOUR-DOMAIN` to DEN's LAN address in local DNS.
@@ -237,15 +237,8 @@ Wi-Fi to Ethernet may change its IP: review DEN's `LAN_IP`, generated private
 DNS, firewall bindings and router reservations before restarting. Preserve
 configuration backups; do not blindly replace addresses inside application data.
 
-Keep addresses, hardware inventory, service logs and acceptance results in a
-private operator record, not public project documentation. After migration,
-retain the source disks for rollback without running duplicate application
-writers. Treat third-party managed devices as untrusted: never give them DEN
-secrets or home VPN profiles solely for IP-discovery heartbeats.
-
-The production DEN runtime is Docker; production Podman/Quadlet
-support and its data migration have not been implemented. Existing local
-Podman templates do not make a production runtime switch safe.
+The production DEN runtime is Docker. The local Podman test stack is not a
+production runtime.
 
 If BASM owns public TCP 80/443, DEN Fluxer needs a coordinated ingress plan.
 Keep each WireGuard instance's UDP forwarding separate. LiveKit voice uses
@@ -345,11 +338,6 @@ Inspect `journalctl -u den-boot-check.service -b` and
 `sudo systemctl start den-boot-check.service` for a manual check. If disabling
 maintenance completely, stop this timer too. Reboot verification is recovery
 assistance, not a substitute for testing a restore.
-
-**Fluxer exposure change:** applying the public-chat update to an enabled
-Fluxer install makes chat/calls public and resets voice IP discovery. Review
-[direct router forwarding and cutover](networking.md#public-chat-and-calls)
-before updating; DEN does not migrate an existing BASM instance.
 
 Check the schedule or recent results:
 

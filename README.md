@@ -66,14 +66,9 @@ topics and are ordered from common tasks to technical details:
     DNS and route web traffic when DEN shares a public IP with another server.
 10. [Technical reference](docs/architecture.md) — review DEN's components,
     paths, storage and release behavior.
-11. [Testing and validation](docs/testing.md) — see validation status and run
-    contributor checks.
+11. [Testing](docs/testing.md) — run contributor checks.
 
-**Version 1.2.0 — focused core with separate add-ons.** Deployed and
-tested on bare-metal Fedora Server. See [validation status](docs/testing.md#validation-status) for
-what was checked and what remains.
-For contributors, see the [technical reference](docs/architecture.md) and
-[testing and validation](docs/testing.md).
+**Version 1.2.0 — focused core with separate add-ons.**
 
 ## License
 

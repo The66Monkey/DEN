@@ -1,8 +1,7 @@
 # DEN Setup Checklist
 
 Work from top to bottom. Commands run on the server unless marked otherwise.
-A fast primary drive and a separate backup drive are recommended; two HDDs are
-fine. Print it if useful.
+DEN requires a backup filesystem separate from the primary drive.
 
 | Your details | Fill in |
 | --- | --- |
@@ -32,26 +31,10 @@ fine. Print it if useful.
   ssh YOUR-FEDORA-USER@SERVER-LAN-IP
   ```
 
-### Media codecs and NVIDIA
-
-The installer and recovery enable the third-party
-[RPM Fusion Free](https://rpmfusion.org/) repository
-and install its full `ffmpeg` package by default. If Fedora's `ffmpeg-free` is
-present, DEN uses RPM Fusion's documented
-`dnf swap ffmpeg-free ffmpeg --allowerasing` transaction. Review package
-replacement/licensing requirements before installation. No nonfree GPU driver
-repository or driver branch is installed automatically.
-
-Jellyfin runs in a container with its own full `jellyfin-ffmpeg`; replacing host
-FFmpeg does **not** replace that binary or fix container GPU access. Do not mount
-the host FFmpeg executable into Jellyfin. See
-[media diagnostics](operations.md#media-codecs-and-nvidia) before enabling
-hardware acceleration.
-
-DEN detects NVIDIA display/3D devices and checks `nvidia-smi` during installation,
-recovery and `sudo den check`. A warning does not prevent software playback.
-Keep a working GPU-compatible driver branch (including 580xx where appropriate).
-DEN does not upgrade it, enroll Secure Boot keys or enable GPU passthrough.
+Installation enables [RPM Fusion Free](https://rpmfusion.org/) and installs its
+full `ffmpeg` package, replacing Fedora's `ffmpeg-free` if present.
+GPU drivers and hardware acceleration are not installed automatically; see
+[media diagnostics](operations.md#media-codecs-and-nvidia).
 
 ## 2. Mount the Backup Drive
 
@@ -108,90 +91,60 @@ DEN does not upgrade it, enroll Secure Boot keys or enable GPU passthrough.
 - [ ] Confirm your ISP gives you a reachable public IPv4. If the router is
   behind CGNAT, ask your ISP before continuing.
 
-Use WireGuard below for correct DNS and private access. To use LAN devices
-without VPN, optionally point each app's local DNS name to the server's LAN IP.
-Keep `home.DOMAIN` pointing to the public IP.
+Public DNS records point to the public IP. For LAN access without VPN, point
+enabled app names, including `home.DOMAIN`, to DEN's LAN IP in local DNS.
+Keep `vpn.DOMAIN` pointed at the public IP in both public and local DNS.
 
 ## 4. Install DEN
 
-- [ ] Get the DEN checkout onto the server. If Git access is configured:
+- [ ] Get the DEN checkout onto the server:
 
   ```bash
-  git clone git@github.com:The66Monkey/DEN.git
+  git clone https://github.com/The66Monkey/DEN.git
   cd DEN
   ```
 
   If you already have the checkout, just enter its directory.
 
-- [ ] Copy and edit the settings:
+- [ ] Run the guided installer:
 
   ```bash
-  cp config/example.env /tmp/den.env
-  vi /tmp/den.env
+  sudo bash install.sh --guided
   ```
 
-  Set these values, using your details above. Do not quote values:
+  Enter your domain, email, LAN address and subnet, and mounted backup path.
+  Confirm detected network values. Enter a mounted media path, or `none` to
+  keep media on the primary disk. To share the backup disk for media, enter
+  the same path and explicitly allow shared storage.
 
-  ```text
-  DOMAIN=example.net
-  EMAIL=you@example.net
-  LAN_IP=192.168.1.10
-  LAN_CIDR=192.168.1.0/24
-  ACME_CHALLENGE=dns-desec
-  MEDIA_MOUNT=/mnt/den-backup
-  SECONDARY_CACHE_ENABLED=yes
-  BACKUP_MOUNT=/mnt/den-backup
-  ALLOW_SHARED_MEDIA_BACKUP=yes
-  ```
+  Optional services and other settings are under advanced settings. The default
+  certificate method is `dns-desec`. Review, edit or accept the settings, then
+  enter the deSEC token. Editing retains previous answers; enter `none` to clear
+  a media path or TV subnet. The DNS lookup does not verify public DNS or router
+  forwarding. DEN does not format disks.
 
-  This shares the drive between media, caches and snapshots.
-  `SECONDARY_CACHE_ENABLED=yes` places Jellyfin/Immich caches on that drive
-  using persistent bind mounts.
-  Photos, Nextcloud files, databases and Jellyfin settings/metadata
-  stay on the primary drive. For separate media/backup disks,
-  use different mountpoints and leave `ALLOW_SHARED_MEDIA_BACKUP=no`.
-  Empty `MEDIA_MOUNT` keeps all application storage on the primary drive.
-  Existing installations without `SECONDARY_CACHE_ENABLED` retain their placement;
-  populated directories require an explicit migration before enabling it.
+  Downloads and certificates can take several minutes. Leave SSH open.
+  If installation fails, use [troubleshooting](troubleshooting.md).
 
-- [ ] Set optional services to `yes` or leave them `no`:
-  `QBITTORRENT_ENABLED`, `FLUXER_ENABLED`, `KEEPASS_ENABLED`.
-  Fluxer is public when enabled, including when upgrading an existing install.
-  Enthusiast services belong to the separate [DEN+ add-on](addons.md), not
-  core settings. Use its documentation for add-on installation and storage.
-- [ ] Leave `TV_CIDR` empty for the normal home-LAN setup. For a separate TV
-  Wi-Fi network with Jellyfin, follow the
-  [TV network setup](networking.md#optional-balanced-iot-protection) after
-  installing DEN's independent AdGuard infrastructure.
-- [ ] Make sure root can read the configured `UPDATE_REPOSITORY` without prompts.
-  A private repository needs a read-only deploy key for root; your normal
-  user's Git access is not enough.
-- [ ] During setup, choose a server hostname when prompted (the suggested name is
-  `FedoraDEN`; press Enter to accept it).
-- [ ] Install, entering your Fedora password and deSEC token when asked:
+### Alternative: settings file
 
-  ```bash
-  sudo bash install.sh /tmp/den.env
-  ```
+Copy `config/example.env` to a private file and edit the unquoted `KEY=value`
+settings. For shared media and backup storage, set both paths to the same mount
+and set `ALLOW_SHARED_MEDIA_BACKUP=yes`. For separate disks, use different paths
+and leave it `no`. A private `UPDATE_REPOSITORY` requires root's noninteractive
+Git access.
 
-  The installer displays a grouped summary of the hostname, network, storage,
-  optional services and automatic updates before installing packages or services.
-  Enter `A` to accept, `R` to restart the review, or `C` to cancel.
-  To change file-based
-  choices, select `R`, edit the settings file in another terminal, save it, then
-  press Enter to reload it and repeat validation and the hostname prompt.
-  The deSEC token is requested after acceptance.
+```bash
+sudo bash install.sh /path/to/den.env
+```
 
-  On an interactive terminal, the visible screen is cleared for the review;
-  redirected output stays plain text. Automated installs retain their existing
-  behavior: the summary is printed without a confirmation prompt, and a private
-  `DESEC_TOKEN_FILE` is still required. No extra command-line flag is needed.
+In the interactive review, choose `R` to edit the file and reload it. For
+unattended installation, set `DESEC_TOKEN_FILE` to a root-owned regular file
+with mode `0600` containing the token. The unattended path does not prompt for
+confirmation.
 
-  Leave SSH open. Downloads and certificates can take several minutes.
-  SSH logins show a short DEN banner with the hostname, LAN IPv4 address, and
-  service state. Run `sudo den status` for the detailed stack summary.
-  If installation fails, use
-  [troubleshooting](troubleshooting.md).
+SSH logins show a short DEN banner with the hostname, LAN IPv4 address, and
+service state. Run `sudo den status` for the detailed stack summary.
 
 ## 5. Connect with WireGuard
 
@@ -244,6 +197,7 @@ Complete only the services you enabled:
 | [ ] | Immich | `https://photos.DOMAIN` | Create admin; connect the mobile app for photo uploads. |
 | [ ] | Nextcloud | `https://files.DOMAIN` | Sign in as `admin` with the password below. |
 | [ ] | Forgejo | `https://git.DOMAIN` | Run `sudo den git-admin` over SSH, then use HTTPS Git. Optional private Git SSH is documented in [operations](operations.md#forgejo-git-access). |
+| [ ] | Navidrome | `https://music.DOMAIN` | Create the first administrator account. |
 | [ ] | qBittorrent | `https://downloads.DOMAIN` | Sign in as `admin`; get temporary password below and set a permanent one. For torrent-only protection, [upload a provider WireGuard profile](qbittorrent.md#optional-torrent-vpn). |
 | [ ] | Fluxer | `https://chat.DOMAIN` | Public chat/calls. Use setup token below to create admin; registration is invite-only. |
 
