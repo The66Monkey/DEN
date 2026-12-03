@@ -117,7 +117,7 @@ review_installation() {
         fi
     fi
     printf '\nAll web apps stay LAN/VPN-only except enabled Fluxer.\n'
-    printf 'Monthly automatic updates: Fedora, DEN and enabled Fluxer; a reboot may occur.\n'
+    printf 'Weekly automatic updates: Fedora, DEN and enabled Fluxer; a reboot may occur.\n'
     printf 'Update source: %s\n' "$UPDATE_REPOSITORY"
 }
 

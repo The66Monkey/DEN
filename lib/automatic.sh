@@ -9,8 +9,8 @@ routine_reboot() {
     local status=0
     dnf needs-restarting --reboothint || status=$?
     case "$status" in
-        0) log 'Monthly automatic maintenance completed; no reboot needed.' ;;
-        1) log 'Monthly maintenance completed; rebooting to apply host updates.'; systemctl reboot || return 1 ;;
+        0) log 'Automatic maintenance completed; no reboot needed.' ;;
+        1) log 'Automatic maintenance completed; rebooting to apply host updates.'; systemctl reboot || return 1 ;;
         *) fail "Reboot requirement check failed with exit code $status." ;;
     esac
 }

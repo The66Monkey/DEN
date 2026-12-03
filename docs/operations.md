@@ -208,7 +208,7 @@ deSEC token permissions must include
 applies; HTTP validation uses the normal TCP 80 forwarding.
 
 Use Software Updates to inspect or manually apply Fedora package updates.
-Do not enable a separate automatic update schedule there while DEN's monthly
+Do not enable a separate automatic update schedule there while DEN's automatic
 maintenance is enabled: it would bypass DEN's backup and health checks and
 could reboot during a DEN operation.
 
@@ -296,9 +296,9 @@ Do not disable SELinux, use privileged containers or replace the bundled FFmpeg
 to bypass setup errors. Confirm an actual transcode and its Jellyfin FFmpeg log,
 not only `nvidia-smi` output. Software transcoding remains the default.
 
-## Automatic Monthly Maintenance
+## Automatic Weekly Maintenance
 
-On the first of each month, between 04:00 and 04:30 server time, DEN updates
+On Tuesdays, between 04:00 and 04:30 server time, DEN updates
 itself, enabled Fluxer and Fedora. It takes backups and may reboot.
 Keep the storage disk connected. Missed maintenance runs when the timer resumes.
 `UPDATE_REPOSITORY` in `/opt/den/.env` selects the release source. SSH sources
@@ -314,7 +314,7 @@ disabled features appear only under the small expandable "Other features"
 list. Core upgrades preserve this private manifest. No credentials are included.
 
 Fedora package updates and **major upgrades roll forward automatically**.
-Monthly maintenance selects only the next stable Fedora Server release, never
+Automatic maintenance selects only the next stable Fedora Server release, never
 a beta or a skipped major, and keeps the backup and health gates before reboot.
 `sudo den auto-update` runs the same workflow manually; it can reboot the server.
 

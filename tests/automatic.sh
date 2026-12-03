@@ -122,7 +122,7 @@ update_release() {
 : > "$CALLS"
 automatic_releases
 [[ "$(cat "$CALLS")" == $'release 0.2.0\nrelease 0.3.0' ]]
-grep -Fxq 'OnCalendar=*-*-01 04:00:00' "$ROOT/templates/systemd/den-update.timer"
+grep -Fxq 'OnCalendar=Tue *-*-* 04:00:00' "$ROOT/templates/systemd/den-update.timer"
 grep -Fxq 'Persistent=true' "$ROOT/templates/systemd/den-update.timer"
 grep -Fxq 'OnFailure=den-alert.service' "$ROOT/templates/systemd/den-update.service"
-printf 'Monthly update backup gates, sequential releases, Fedora selection, errors and reboot checks passed.\n'
+printf 'Weekly update backup gates, sequential releases, Fedora selection, errors and reboot checks passed.\n'

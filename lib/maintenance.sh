@@ -32,7 +32,7 @@ enable_update_timer() {
     local state status=0
     state="$(systemctl is-enabled den-update.timer)" || status=$?
     case "$state" in
-        masked|masked-runtime) log 'Monthly updates are explicitly masked; preserving the opt-out.' ;;
+        masked|masked-runtime) log 'Automatic updates are explicitly masked; preserving the opt-out.' ;;
         enabled|disabled) systemctl enable --now den-update.timer || return 1 ;;
         *) fail "Cannot determine update timer state ($state, exit $status)." ;;
     esac
@@ -171,7 +171,7 @@ update_release() (
     fi
     enable_update_timer || return 1
     rm "$DEPLOY_DIR/private/update-in-progress" || return 1
-    log 'Release update completed. Monthly automatic maintenance also updates Fedora and enabled Fluxer.'
+    log 'Release update completed. Automatic maintenance also updates Fedora and enabled Fluxer.'
 )
 
 git_admin() {
