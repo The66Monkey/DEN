@@ -55,6 +55,18 @@ write_network_guard > "$TEMP/external.nft"
 grep -Fq "ip daddr $LAN_IP tcp dport 80 return" "$TEMP/external.nft"
 grep -Fq "ip daddr $LAN_IP tcp dport 443 return" "$TEMP/external.nft"
 if grep -Fq '7881' "$TEMP/external.nft"; then fail 'Shared edge exposed disabled Fluxer voice.'; fi
+printf '%s 25\n%s 465\n%s 993\n' "$LAN_IP" "$LAN_IP" "$LAN_IP" > "$DEPLOY_DIR/private/ingress-addon.conf"
+write_network_guard > "$TEMP/mail.nft"
+[[ "$(grep -Fc "fib daddr type local ip daddr $LAN_IP tcp dport 25 return" "$TEMP/mail.nft")" == 2 ]]
+grep -Fq "fib daddr type local ip daddr $LAN_IP tcp dport 465 return" "$TEMP/mail.nft"
+grep -Fq "fib daddr type local ip daddr $LAN_IP tcp dport 993 return" "$TEMP/mail.nft"
+printf '%s\n' '192.168.50.58 25;flush table inet den_guard' > "$DEPLOY_DIR/private/ingress-addon.conf"
+if (write_network_guard) >"$TEMP/error" 2>&1; then fail 'Accepted invalid add-on firewall rule.'; fi
+grep -Fq 'Invalid add-on ingress setting' "$TEMP/error"
+chmod 666 "$DEPLOY_DIR/private/ingress-addon.conf"
+if (write_network_guard) >"$TEMP/error" 2>&1; then fail 'Accepted writable add-on firewall settings.'; fi
+grep -Fq 'cannot be writable' "$TEMP/error"
+rm "$DEPLOY_DIR/private/ingress-addon.conf"
 grep -Fxq 'Before=docker.service' "$ROOT/templates/systemd/den-firewall.service"
 if grep -q '^ExecStop=' "$ROOT/templates/systemd/den-firewall.service"; then fail 'Stopping the guard removes protection.'; fi
 nft() { return 1; }

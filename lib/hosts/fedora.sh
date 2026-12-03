@@ -53,7 +53,21 @@ install_packages() {
 }
 
 write_network_guard() {
+    local addon="${DEPLOY_DIR:-}/private/ingress-addon.conf" address='' port='' extra=''
+    local -a addon_rules=()
     require_tv_infrastructure
+    if [[ -n "${DEPLOY_DIR:-}" && ( -e "$addon" || -L "$addon" ) ]]; then
+        [[ -f "$addon" && ! -L "$addon" && "$(stat -c %u "$addon")" == "$EUID" ]] ||
+            fail 'Add-on ingress settings must be a regular file owned by the DEN administrator.'
+        (( (8#$(stat -c %a "$addon") & 022) == 0 )) ||
+            fail 'Add-on ingress settings cannot be writable by group or others.'
+        while read -r address port extra || [[ -n "$address" ]]; do
+            [[ -z "$extra" ]] && ipv4_number "$address" >/dev/null &&
+                [[ "$port" =~ ^[1-9][0-9]{0,4}$ ]] && (( 10#$port <= 65535 )) ||
+                fail 'Invalid add-on ingress setting.'
+            addon_rules+=("fib daddr type local ip daddr $address tcp dport $port return")
+        done < "$addon"
+    fi
     cat <<EOF
 add table inet den_guard
 flush table inet den_guard
@@ -95,6 +109,7 @@ EOF
         printf '        ip daddr %s tcp dport { 443, 7881 } return\n' "$LAN_IP"
         printf '        ip daddr %s udp dport 7882 return\n' "$LAN_IP"
     fi
+    if (( ${#addon_rules[@]} )); then printf '        %s\n' "${addon_rules[@]}"; fi
     cat <<EOF
         counter drop
     }
@@ -102,6 +117,9 @@ EOF
         meta nfproto ipv6 counter drop
         ip saddr != 10.44.0.0/24 counter drop
         ct state established,related return
+EOF
+    if (( ${#addon_rules[@]} )); then printf '        %s\n' "${addon_rules[@]}"; fi
+    cat <<EOF
         fib daddr type local tcp dport { 22, 53, 80, 443, 9090$(if [[ "${FLUXER_ENABLED:-no}" == yes ]]; then printf ', 7881'; fi) } return
         fib daddr type local udp dport { 53$(if [[ "${FLUXER_ENABLED:-no}" == yes ]]; then printf ', 7882'; fi) } return
         fib daddr type local ip protocol icmp return

@@ -25,7 +25,7 @@ def serve(sock, udp):
             client.close()
 
 for family, address in [(socket.AF_INET, "0.0.0.0"), (socket.AF_INET6, "::")]:
-    for port in [22, 53, 80, 443, 9090, 7881, 18443, 18427]:
+    for port in [22, 25, 53, 80, 443, 465, 993, 9090, 7881, 18443, 18427]:
         sock = socket.socket(family, socket.SOCK_STREAM)
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         if family == socket.AF_INET6:
@@ -145,8 +145,16 @@ try:
     check("den-client", "192.168.60.201", "172.30.44.2", 18443, expected="deny")
     check("den-client", "192.168.60.201", "10.44.0.1", 53, "udp", "deny")
     check("den-client", "fd00:50::20", "fd00:50::58", 443, expected="deny")
+    run("nft", "-f", sys.argv[5])
+    for port in [25, 465, 993]:
+        check("den-client", "198.51.100.20", "192.168.50.58", port)
+        check("den-vpn-client", "10.44.0.2", "192.168.50.58", port)
+        check("den-client", "192.168.60.201", "192.168.50.58", port, expected="deny")
+        check("den-client", "198.51.100.20", "10.44.0.1", port, expected="deny")
+    check("den-client", "198.51.100.20", "192.168.50.58", 9090, expected="deny")
     # Disabling the option revokes TV access even when the edge remains public.
     run("nft", "-f", sys.argv[1])
+    check("den-client", "198.51.100.20", "192.168.50.58", 25, expected="deny")
     check("den-client", "192.168.60.201", "192.168.50.58", 53, "udp", "deny")
     print("Real LAN/VPN/WAN filtering, IPv6 denial, UDP entry and pre-DNAT protection passed.")
 finally:

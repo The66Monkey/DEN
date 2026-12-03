@@ -28,6 +28,8 @@ touch "$DEPLOY_DIR/private/external-edge" "$DEPLOY_DIR/private/infrastructure/co
 TV_CIDR=192.168.60.0/24
 FLUXER_ENABLED=yes
 write_network_guard > "$TEMP/tv.nft"
+printf '%s 25\n%s 465\n%s 993\n' "$LAN_IP" "$LAN_IP" "$LAN_IP" > "$DEPLOY_DIR/private/ingress-addon.conf"
+write_network_guard > "$TEMP/mail.nft"
 mount -t tmpfs tmpfs /run
 mkdir -p /run/netns
-python3 "$ROOT/tests/firewall-network.py" "$TEMP/dns.nft" "$TEMP/http.nft" "$TEMP/private.nft" "$TEMP/tv.nft"
+python3 "$ROOT/tests/firewall-network.py" "$TEMP/dns.nft" "$TEMP/http.nft" "$TEMP/private.nft" "$TEMP/tv.nft" "$TEMP/mail.nft"
