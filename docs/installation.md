@@ -69,12 +69,16 @@ Keep `vpn.DOMAIN` pointed at the public IP in both public and local DNS.
 
 ## 4. Install DEN
 
-- [ ] Get the DEN checkout onto the server:
+- [ ] Update Fedora, install Git and get the DEN checkout onto the server:
 
   ```bash
+  sudo dnf update -y
+  sudo dnf install -y git
   git clone https://github.com/The66Monkey/DEN.git
   cd DEN
   ```
+
+  If the update installed a new kernel, run `sudo reboot` and reconnect first.
 
   If you already have the checkout, just enter its directory.
 
