@@ -90,11 +90,34 @@ fluxer_status() {
     fluxer_health_check
 }
 
+refresh_fluxer_boot() (
+    local load_state boot_state
+    load_state="$(systemctl show fluxer.service --property=LoadState --value)" ||
+        fail 'Could not inspect the Fluxer boot service.'
+    case "$load_state" in
+        not-found|masked) return 0 ;;
+        loaded) ;;
+        *) fail "Cannot inspect the Fluxer boot service: $load_state." ;;
+    esac
+    boot_state="$(systemctl show fluxer.service --property=UnitFileState --value)" ||
+        fail 'Could not inspect the Fluxer boot service state.'
+    case "$boot_state" in
+        enabled)
+            fluxer_command boot on --yes || fail 'Could not refresh the Fluxer boot service.'
+            ;;
+        disabled|enabled-runtime|masked|masked-runtime|static|indirect) ;;
+        *) fail "Unexpected Fluxer boot service state: $boot_state." ;;
+    esac
+)
+
 fluxer_upgrade() {
+    local boot_failed=no
     [[ "${FLUXER_ENABLED:-no}" == yes ]] || fail 'Fluxer is not enabled for this DEN installation.'
-    install_rexctl
-    backup_stack
-    fluxer_command upgrade --yes
-    install -m 755 /usr/local/bin/rexctl "$DEPLOY_DIR/private/rexctl"
-    backup_stack
+    install_rexctl || return 1
+    backup_stack || return 1
+    fluxer_command upgrade --yes || return 1
+    install -m 755 /usr/local/bin/rexctl "$DEPLOY_DIR/private/rexctl" || return 1
+    refresh_fluxer_boot || boot_failed=yes
+    backup_stack || return 1
+    [[ "$boot_failed" == no ]]
 }

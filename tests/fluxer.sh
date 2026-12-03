@@ -31,6 +31,7 @@ export REXCTL_LOG
 cat > "$REXCTL_BIN" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "$REXCTL_LOG"
+if [[ "${REXCTL_FAIL_BOOT:-no}" == yes && "$*" == *'boot on --yes' ]]; then exit 1; fi
 EOF
 chmod 700 "$REXCTL_BIN"
 LAN_IP=192.168.1.10
@@ -53,6 +54,41 @@ touch -d '2 minutes ago' "$DATA_DIR/fluxer/backups/old.tar.zst"
 fluxer_restore
 grep -Fq -- "--dir $DEPLOY_DIR/fluxer config unset voice.public_ip --yes" "$REXCTL_LOG"
 grep -Fq -- "--dir $DEPLOY_DIR/fluxer restore $DATA_DIR/fluxer/backups/new.tar.zst --confirm chat.$DOMAIN --yes" "$REXCTL_LOG"
+(
+    systemctl() {
+        case "$*" in
+            'show fluxer.service --property=LoadState --value') printf '%s\n' "$LOAD_STATE" ;;
+            'show fluxer.service --property=UnitFileState --value') printf '%s\n' "$BOOT_STATE" ;;
+            *) return 1 ;;
+        esac
+    }
+    install_rexctl() { :; }
+    install() { :; }
+    backup_stack() { printf 'backup\n' >> "$REXCTL_LOG"; }
+    LOAD_STATE=loaded BOOT_STATE=enabled
+    : > "$REXCTL_LOG"
+    fluxer_upgrade
+    [[ "$(cat "$REXCTL_LOG")" == $'backup\n'"--dir $DEPLOY_DIR/fluxer upgrade --yes"$'\n'"--dir $DEPLOY_DIR/fluxer boot on --yes"$'\nbackup' ]]
+    for BOOT_STATE in disabled enabled-runtime; do
+        : > "$REXCTL_LOG"
+        fluxer_upgrade
+        if grep -Fq 'boot on' "$REXCTL_LOG"; then fail "Fluxer boot state $BOOT_STATE was changed."; fi
+        [[ "$(grep -c '^backup$' "$REXCTL_LOG")" == 2 ]]
+    done
+    LOAD_STATE=not-found
+    : > "$REXCTL_LOG"
+    fluxer_upgrade
+    if grep -Fq 'boot on' "$REXCTL_LOG"; then fail 'Absent Fluxer boot service was enabled.'; fi
+    LOAD_STATE=masked
+    : > "$REXCTL_LOG"
+    fluxer_upgrade
+    if grep -Fq 'boot on' "$REXCTL_LOG"; then fail 'Masked Fluxer boot service was enabled.'; fi
+    LOAD_STATE=loaded BOOT_STATE=enabled
+    export REXCTL_FAIL_BOOT=yes
+    : > "$REXCTL_LOG"
+    if fluxer_upgrade; then fail 'Fluxer boot refresh failure was hidden.'; fi
+    [[ "$(tail -1 "$REXCTL_LOG")" == backup ]]
+)
 fluxer_command() { return 1; }
 if fluxer_configure_public_voice; then fail 'Voice configuration failure was hidden.'; fi
 FLUXER_ENABLED=no
