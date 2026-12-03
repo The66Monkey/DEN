@@ -381,7 +381,10 @@ check_host() {
         grep -qm1 -w "$flag" /proc/cpuinfo || fail "CPU lacks $flag; Immich needs x86-64-v2 (usually 2012 or newer)."
     done
     memory="$(awk '/MemTotal/ {print $2}' /proc/meminfo)"
-    (( memory >= 7500000 )) || fail 'At least 8 GB RAM is required; 16 GB is recommended.'
+    (( memory >= 3500000 )) || fail 'At least 4 GB RAM is required for a minimal install; 8 GB for all optional services.'
+    if (( memory < 7500000 )); then
+        log 'Under 8 GB RAM: keep optional services disabled and expect Immich machine learning to run slowly.'
+    fi
     if [[ "$FLUXER_ENABLED" == yes && "$memory" -lt 15000000 ]]; then
         log 'Fluxer is enabled on a host with under 16 GB RAM; expect resource pressure with Immich.'
     fi

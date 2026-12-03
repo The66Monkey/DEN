@@ -90,7 +90,7 @@ guided_installation() {
     ACME_CHALLENGE=dns-desec
     SERVER_HOSTNAME=FedoraDEN
     setup_section 'DEN guided setup'
-    printf 'Prepare Fedora, mount the backup disk, and set up deSEC and your router first; see docs/installation.md.\n'
+    printf 'Prepare Fedora, connect the backup disk (mounted for you), and set up deSEC and your router first; see docs/installation.md.\n'
     printf 'Press Enter to keep a shown value. No disks will be formatted.\n'
     setup_suggest_network
     while true; do
@@ -139,7 +139,7 @@ guided_installation() {
             log 'Invalid hostname. Use 1-63 letters, digits or hyphens, without a leading or trailing hyphen.'
             continue
         fi
-        if ! (require_tv_infrastructure && check_host && ensure_backup_mount); then
+        if ! (require_tv_infrastructure && check_host && prepare_backup_mount && ensure_backup_mount); then
             printf 'Host check failed. Correct the problem before continuing; see docs/installation.md.\n'
             setup_yes_no answer 'Review settings and retry' yes
             [[ "$answer" == yes ]] || { log 'Installation cancelled before installing packages or services.'; exit 0; }

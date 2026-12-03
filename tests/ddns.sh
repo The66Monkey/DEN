@@ -30,6 +30,7 @@ grep -Fq "hostname=vpn.$DOMAIN,home.$DOMAIN,media.$DOMAIN,photos.$DOMAIN,files.$
 grep -Fq ",downloads.$DOMAIN,server.$DOMAIN&myipv4=" "$DDNS_REQUEST_LOG"
 ! grep -Fq "hostname=$DOMAIN" "$DDNS_REQUEST_LOG"
 ! grep -Fq "dns.$DOMAIN" "$DDNS_REQUEST_LOG"
+grep -Fq "desec.io/api/v1/domains/$DOMAIN/rrsets/" "$DDNS_REQUEST_LOG"
 grep -Fxq 'header = "Authorization: Token abcdefghijklmnopqrstuvwxyz12"' "$DDNS_CURL_CONFIG"
 [[ "$(head -1 "$STATE_FILE")" == "$DDNS_TEST_IP" ]]
 

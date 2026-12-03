@@ -23,6 +23,7 @@ else
     fail 'Use --guided or supply a config file; see config/example.env.'
 fi
 request_ddns_token
+prepare_backup_mount || fail 'Backup disk is not available.'
 setup_section 'Installing DEN - packages and deployment'
 install_packages
 GIT_TERMINAL_PROMPT=0 git ls-remote --exit-code "$UPDATE_REPOSITORY" refs/heads/main >/dev/null || fail 'Automatic updates need root Git access to UPDATE_REPOSITORY; configure a read-only deploy key before installing.'

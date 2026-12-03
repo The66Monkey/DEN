@@ -53,6 +53,19 @@ if [[ "$current_ip" == "$last_ip" && "$hostnames" == "$last_hostnames" ]]; then
     exit 0
 fi
 
+# Create or replace the A records so a fresh domain needs no manual DNS entries.
+payload='['
+IFS=, read -r -a names <<< "$hostnames"
+for name in "${names[@]}"; do
+    payload+="{\"subname\":\"${name%".$DOMAIN"}\",\"type\":\"A\",\"ttl\":3600,\"records\":[\"$current_ip\"]},"
+done
+payload="${payload%,}]"
+if ! printf 'header = "Authorization: Token %s"\nheader = "Content-Type: application/json"\nrequest = "PATCH"\ndata = "%s"\n' \
+    "$DESEC_TOKEN" "${payload//\"/\\\"}" |
+    curl -fsS --max-time 30 -K - -o /dev/null "https://desec.io/api/v1/domains/$DOMAIN/rrsets/"; then
+    printf 'DEN DDNS: could not create A records through the deSEC API (domain missing at deSEC, or token lacks permission).\n' >&2
+fi
+
 printf 'DEN DDNS: updating %s to %s.\n' "$hostnames" "$current_ip"
 if ! printf 'header = "Authorization: Token %s"\n' "$DESEC_TOKEN" |
     curl -4 -fsS --max-time 30 -K - -o /dev/null \

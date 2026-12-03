@@ -8,14 +8,13 @@ DEN requires a backup filesystem separate from the primary drive.
 | Fedora login | ________________________ |
 | Server LAN IP, e.g. `192.168.1.10` | ________________________ |
 | Home subnet, e.g. `192.168.1.0/24` | ________________________ |
-| Public IPv4 (router's WAN address) | ________________________ |
 | Domain, e.g. `example.net` | ________________________ |
 | Certificate contact email | ________________________ |
 
 ## 1. Prepare the Server
 
-- [ ] Use a PC with an x86-64-v2 CPU and at least 8 GB RAM (16 GB recommended).
-  Use Ethernet if possible.
+- [ ] Use a PC with an x86-64-v2 CPU. RAM: 4 GB minimum with optional services
+  off; 8 GB for all optional services (Fluxer, qBittorrent, Navidrome). Use Ethernet if possible.
 - [ ] In BIOS/UEFI, set **Restore on AC Power Loss** (or equivalent) to
   **Power On**, so the server starts automatically when power returns.
 - [ ] Install [Fedora Server](https://fedoraproject.org/server/download/) on the **primary drive**. Enable SSH and create your login.
@@ -36,51 +35,24 @@ full `ffmpeg` package, replacing Fedora's `ffmpeg-free` if present.
 GPU drivers and hardware acceleration are not installed automatically; see
 [media diagnostics](operations.md#media-codecs-and-nvidia).
 
-## 2. Mount the Backup Drive
+## 2. Connect the Backup Drive
 
-- [ ] Identify the backup drive's **existing filesystem and UUID**:
+- [ ] Connect the backup drive with an **existing ext4, XFS or Btrfs filesystem**.
+  DEN never formats disks. The installer mounts it at `BACKUP_MOUNT`
+  (default `/mnt/den-backup`) and adds the `/etc/fstab` entry with `nofail`.
+  If more than one unmounted filesystem exists, set `BACKUP_UUID`
+  (`lsblk -o NAME,SIZE,FSTYPE,UUID,MODEL`). An existing `/etc/fstab` entry for
+  the mountpoint is used as is.
 
-  ```bash
-  lsblk -o NAME,SIZE,FSTYPE,UUID,MOUNTPOINTS,MODEL
-  ```
-
-  If it has no filesystem, stop and get help preparing it. Formatting deletes
-  its contents; DEN never formats disks.
-
-- [ ] For an existing ext4 backup drive, create the mountpoint and edit `/etc/fstab`:
-
-  ```bash
-  sudo mkdir -p /mnt/den-backup
-  sudo vi /etc/fstab
-  ```
-
-  Add this line using the drive's actual UUID. For XFS or Btrfs, use the matching
-  filesystem type and options instead.
-
-  ```text
-  UUID=YOUR-BACKUP-UUID /mnt/den-backup ext4 defaults,nofail 0 2
-  ```
-
-- [ ] Mount it and confirm the correct disk appears:
-
-  ```bash
-  sudo mount /mnt/den-backup
-  findmnt /mnt/den-backup
-  ```
-
-- [ ] Reboot with `sudo reboot`, reconnect over SSH, and check `findmnt` again.
-
-## 3. Set Up DNS and the Router
+## 3. Set Up deSEC and the Router
 
 - [ ] Add your domain at [deSEC](https://desec.io). If registered elsewhere,
   follow deSEC's nameserver instructions without removing records you still use.
-- [ ] Create these **A records**, each pointing to your router's **public IPv4**:
-  `vpn`, `home`, `media`, `photos`, `files`, `git`.
-  Add `server` for the default Cockpit integration.
-  Add `downloads` for qBittorrent, `music` for Navidrome and `chat` for Fluxer if wanted.
-  Do not add AAAA records for DEN names.
-- [ ] Create a deSEC API token with permission to update those records and
-  create/delete certificate challenge TXT records. Keep it ready for installation.
+- [ ] Create a deSEC API token (default permissions) and keep it ready for
+  installation. The installer creates the **A records** `vpn`, `home`, `media`,
+  `photos`, `files`, `git`, plus `server` (Cockpit), `downloads` (qBittorrent),
+  `music` (Navidrome) and `chat` (Fluxer) when enabled, pointing to your public
+  IPv4, and keeps them current. It creates no AAAA records.
 - [ ] Forward **UDP 41873** to the server's LAN IP. Choose UDP, not TCP.
   With DNS certificates (`dns-desec`) and Fluxer disabled, no web forwards are needed.
 - [ ] **If enabling Fluxer:** also forward **TCP 443, TCP 7881 and UDP 7882**
@@ -112,16 +84,17 @@ Keep `vpn.DOMAIN` pointed at the public IP in both public and local DNS.
   sudo bash install.sh --guided
   ```
 
-  Enter your domain, email, LAN address and subnet, and mounted backup path.
-  Confirm detected network values. Enter a mounted media path, or `none` to
-  keep media on the primary disk. To share the backup disk for media, enter
-  the same path and explicitly allow shared storage.
+  The installer asks for:
 
-  Optional services and other settings are under advanced settings. The default
-  certificate method is `dns-desec`. Review, edit or accept the settings, then
-  enter the deSEC token. Editing retains previous answers; enter `none` to clear
-  a media path or TV subnet. The DNS lookup does not verify public DNS or router
-  forwarding. DEN does not format disks.
+  - domain, certificate email, LAN address and subnet (detected values are offered);
+  - backup disk path (mounted for you; confirm the detected drive);
+  - media path, or `none` to keep media on the primary disk. Entering the backup
+    path here shares that disk and requires explicit confirmation;
+  - optional services under advanced settings (certificate method defaults to `dns-desec`);
+  - the deSEC token, after you review the settings.
+
+  Editing retains previous answers; enter `none` to clear a media path or TV subnet.
+  The DNS check does not verify public DNS or router forwarding.
 
   Downloads and certificates can take several minutes. Leave SSH open.
   If installation fails, use [troubleshooting](troubleshooting.md).
@@ -139,7 +112,7 @@ sudo bash install.sh /path/to/den.env
 ```
 
 In the interactive review, choose `R` to edit the file and reload it. For
-unattended installation, set `DESEC_TOKEN_FILE` to a root-owned regular file
+unattended installation, set `BACKUP_UUID` unless the drive is already in `/etc/fstab`, and set `DESEC_TOKEN_FILE` to a root-owned regular file
 with mode `0600` containing the token. The unattended path does not prompt for
 confirmation.
 

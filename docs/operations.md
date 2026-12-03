@@ -35,9 +35,9 @@ in DEN backups. Navidrome accounts are separate from Jellyfin accounts.
 
 To enable Navidrome on an existing installation:
 
-1. Add `music` to the public DNS records and, for LAN use without VPN,
-   point `music.YOUR-DOMAIN` to DEN's LAN address in local DNS.
-   The deSEC token needs access to `music` and `_acme-challenge.music`.
+1. For LAN use without VPN, point `music.YOUR-DOMAIN` to DEN's LAN address
+   in local DNS. The public `music` record is created by DDNS; the deSEC token
+   needs access to `music` and `_acme-challenge.music`.
 2. Set `NAVIDROME_ENABLED=yes` in `/opt/den/.env`.
 3. Run `sudo den music-setup`.
 4. Open **Navidrome - Music** on the DEN homepage and create the first

@@ -1,5 +1,44 @@
 #!/usr/bin/env bash
 
+# Mounts the existing backup filesystem, adding an fstab entry when needed.
+# Never formats: only an existing ext4/xfs/btrfs filesystem is used.
+prepare_backup_mount() {
+    local path fstype uuid mounted type answer line count=0 chosen=''
+    local -a candidates=()
+    mountpoint -q "$BACKUP_MOUNT" && return 0
+    mkdir -p "$BACKUP_MOUNT"
+    if awk -v m="$BACKUP_MOUNT" '$1 !~ /^#/ && $2 == m { found = 1 } END { exit !found }' /etc/fstab; then
+        mount "$BACKUP_MOUNT" || { log "Could not mount $BACKUP_MOUNT from /etc/fstab."; return 1; }
+        return 0
+    fi
+    while read -r path fstype uuid mounted type; do
+        [[ "$type" == part || "$type" == disk ]] || continue
+        [[ "$fstype" =~ ^(ext4|xfs|btrfs)$ && -n "$uuid" && -z "$mounted" ]] || continue
+        if [[ -n "${BACKUP_UUID:-}" ]]; then
+            [[ "$uuid" == "$BACKUP_UUID" ]] || continue
+        fi
+        candidates+=("$path $fstype $uuid")
+    done < <(lsblk -rno PATH,FSTYPE,UUID,MOUNTPOINTS,TYPE)
+    if (( ${#candidates[@]} != 1 )); then
+        for line in "${candidates[@]}"; do printf '  %s\n' "$line" >&2; done
+        log "Found ${#candidates[@]} unmounted candidate filesystems for $BACKUP_MOUNT. Set BACKUP_UUID to the backup filesystem UUID (lsblk -o NAME,SIZE,FSTYPE,UUID,MODEL)."
+        return 1
+    fi
+    read -r path fstype uuid <<< "${candidates[0]}"
+    if [[ -z "${BACKUP_UUID:-}" ]]; then
+        if [[ -t 0 && -t 1 ]]; then
+            read -r -p "Mount existing $fstype filesystem $path (UUID $uuid) at $BACKUP_MOUNT and add it to /etc/fstab? [y/N] " answer
+            [[ "$answer" =~ ^[Yy] ]] || { log 'Backup disk was not mounted.'; return 1; }
+        else
+            log "Unattended install: set BACKUP_UUID=$uuid to mount $path at $BACKUP_MOUNT."
+            return 1
+        fi
+    fi
+    printf 'UUID=%s %s %s defaults,nofail 0 2\n' "$uuid" "$BACKUP_MOUNT" "$fstype" >> /etc/fstab
+    systemctl daemon-reload
+    mount "$BACKUP_MOUNT" || { log "Could not mount $BACKUP_MOUNT."; return 1; }
+}
+
 ensure_backup_mount() {
     local data_filesystem="$DATA_DIR"
     [[ -d "$data_filesystem" ]] || data_filesystem="$(dirname "$DATA_DIR")"

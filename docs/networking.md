@@ -8,42 +8,29 @@ For LAN devices without VPN, set local DNS as described below.
 
 1. Add your domain at [deSEC](https://desec.io). If registered elsewhere,
    follow deSEC's nameserver instructions; keep existing records you still need.
-2. Create these **A records**, all pointing to your router's **public IPv4**:
+2. Create an API token with default permissions (or one that can write the A
+   records below and `_acme-challenge` TXT records). DEN asks for it during installation.
 
-   | Name | Service |
-   | --- | --- |
-   | `vpn` | Public WireGuard endpoint (never a private DNS rewrite) |
-   | `home` | LAN/VPN-only DEN home page |
-   | `media` | Jellyfin |
-   | `photos` | Immich |
-   | `files` | Nextcloud |
-   | `git` | Forgejo |
-   | `server` | Cockpit (enabled by default) |
-   | `chat` | Optional Fluxer |
-   | `downloads` | Optional qBittorrent |
-   | `music` | Optional Navidrome |
+The installer and the DDNS timer create and update these **A records**, pointing
+to your router's public IPv4. Nothing needs to be entered in deSEC manually:
 
-3. Create an API token for DNS updates. DEN asks for it during installation.
-   With `ACME_CHALLENGE=dns-desec`, allow certificate challenge TXT changes too.
+| Name | Service |
+| --- | --- |
+| `vpn` | Public WireGuard endpoint (never a private DNS rewrite) |
+| `home` | LAN/VPN-only DEN home page |
+| `media` | Jellyfin |
+| `photos` | Immich |
+| `files` | Nextcloud |
+| `git` | Forgejo |
+| `server` | Cockpit (enabled by default) |
+| `chat` | Optional Fluxer |
+| `downloads` | Optional qBittorrent |
+| `music` | Optional Navidrome |
 
 Set `DOMAIN` to the domain alone, without a service prefix or `https://`.
-Do not add AAAA records for DEN names. DEN updates public IPv4 records
-automatically; the domain's root record is left unchanged.
-
-### deSEC Form Fields and Existing Records
-
-Choose **A** under **Record set type**, enter the service prefix (for example
-`media`) under **Subname**, and enter your router's public IPv4 under
-**IPv4 address**. TTL `3600` is suitable for initial setup. Subname is relative
-to your domain: do not enter the full hostname. For a root-domain record,
-deSEC uses a **blank Subname**, not `@`; DEN does not manage that root record.
-
-deSEC requires surrounding double quotation marks for **TXT** content, such
-as `"example text"`. Certificate TXT records under `_acme-challenge` are managed
-by the ACME client in `dns-desec` mode; do not edit or remove them during issuance
-or renewal. A certificate challenge record is not an app's A record.
-
-Keep existing NS records and records needed by other services.
+DEN creates no AAAA records and leaves the domain's root record and existing
+NS records unchanged. Certificate TXT records under `_acme-challenge` are
+managed by the ACME client in `dns-desec` mode; do not edit them.
 
 DEN and BASM can share a zone with separate API tokens and non-overlapping
 record permissions: DEN owns the names listed above, while BASM normally owns
