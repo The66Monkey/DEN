@@ -23,8 +23,7 @@ Use the apps from your phone or computer; no desktop is needed on the server.
   SSH instructions and this README.
 
 **Optional:** qBittorrent with a separate torrent-only provider VPN, Fluxer for
-chat and calls, a KeePassXC-compatible password vault, and
-[Navidrome music streaming](docs/operations.md#music).
+chat and calls, and a KeePassXC-compatible password vault.
 When Fluxer is enabled, the home page links to both its main chat interface and
 administration at `https://chat.YOUR-DOMAIN/admin`.
 
@@ -68,7 +67,7 @@ topics and are ordered from common tasks to technical details:
     paths, storage and release behavior.
 11. [Testing](docs/testing.md) — run contributor checks.
 
-**Version 1.2.0 — focused core with separate add-ons.**
+**Version 1.2.1 — focused core with separate add-ons.**
 
 ## License
 

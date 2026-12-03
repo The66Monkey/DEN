@@ -19,8 +19,9 @@ read_settings() {
     local file="$1" line key value
     local -A seen=()
     [[ -f "$file" ]] || fail "Config not found: $file"
-    unset DOMAIN EMAIL LAN_IP LAN_CIDR MEDIA_MOUNT BACKUP_MOUNT BACKUP_UUID ALLOW_SHARED_MEDIA_BACKUP KEEPASS_ENABLED FLUXER_ENABLED QBITTORRENT_ENABLED QBITTORRENT_VPN_ENABLED NAVIDROME_ENABLED UPDATE_REPOSITORY ACME_CHALLENGE DB_PASSWORD NEXTCLOUD_ADMIN_PASSWORD RESTIC_PASSWORD
+    unset DOMAIN EMAIL LAN_IP LAN_CIDR DNS_PROVIDER MEDIA_MOUNT BACKUP_MOUNT BACKUP_UUID ALLOW_SHARED_MEDIA_BACKUP KEEPASS_ENABLED FLUXER_ENABLED QBITTORRENT_ENABLED QBITTORRENT_VPN_ENABLED NAVIDROME_ENABLED UPDATE_REPOSITORY ACME_CHALLENGE DB_PASSWORD NEXTCLOUD_ADMIN_PASSWORD RESTIC_PASSWORD
     MEDIA_MOUNT=
+    DNS_PROVIDER=desec
     SECONDARY_CACHE_ENABLED=no
     TV_CIDR=
     COCKPIT_ENABLED=yes
@@ -30,14 +31,13 @@ read_settings() {
     FLUXER_ENABLED=no
     QBITTORRENT_ENABLED=no
     QBITTORRENT_VPN_ENABLED=no
-    NAVIDROME_ENABLED=no
     UPDATE_REPOSITORY=https://github.com/The66Monkey/DEN.git
     while IFS= read -r line || [[ -n "$line" ]]; do
         [[ -z "$line" || "$line" == \#* ]] && continue
         [[ "$line" == *=* ]] || fail 'Use unquoted KEY=value lines in config.'
         key="${line%%=*}"; value="${line#*=}"
         case "$key" in
-            DOMAIN|EMAIL|LAN_IP|LAN_CIDR|TV_CIDR|COCKPIT_ENABLED|MEDIA_MOUNT|SECONDARY_CACHE_ENABLED|BACKUP_MOUNT|BACKUP_UUID|ALLOW_SHARED_MEDIA_BACKUP|KEEPASS_ENABLED|FLUXER_ENABLED|QBITTORRENT_ENABLED|QBITTORRENT_VPN_ENABLED|NAVIDROME_ENABLED|UPDATE_REPOSITORY|ACME_CHALLENGE|DB_PASSWORD|NEXTCLOUD_ADMIN_PASSWORD|RESTIC_PASSWORD) ;;
+            DOMAIN|EMAIL|LAN_IP|LAN_CIDR|DNS_PROVIDER|TV_CIDR|COCKPIT_ENABLED|MEDIA_MOUNT|SECONDARY_CACHE_ENABLED|BACKUP_MOUNT|BACKUP_UUID|ALLOW_SHARED_MEDIA_BACKUP|KEEPASS_ENABLED|FLUXER_ENABLED|QBITTORRENT_ENABLED|QBITTORRENT_VPN_ENABLED|NAVIDROME_ENABLED|UPDATE_REPOSITORY|ACME_CHALLENGE|DB_PASSWORD|NEXTCLOUD_ADMIN_PASSWORD|RESTIC_PASSWORD) ;;
             AI_*|AUDIOBOOKS_*|NVIDIA_POWER_LIMIT_W|NVIDIA_GPU_ID) fail 'AI, audiobook and power settings moved to DEN-plus; follow its migration guide before updating core DEN.' ;;
             *) fail "Unknown config key: $key" ;;
         esac
@@ -48,33 +48,91 @@ read_settings() {
     validate_settings
 }
 
+read_private_file() {
+    local path="$1" label="$2" max_size="$3"
+    [[ -f "$path" && ! -L "$path" ]] || fail "$label must be a regular file, not a symlink."
+    [[ "$(stat -c %u "$path")" == "$EUID" ]] || fail "$label must be owned by the installer user."
+    (( (8#$(stat -c %a "$path") & 077) == 0 )) || fail "$label must not be accessible to group or other users; use chmod 600."
+    (( $(stat -c %s "$path") <= max_size )) || fail "$label is too large."
+    cat -- "$path" || fail "Could not read $label."
+}
+
+request_dns_credentials() {
+    local token username password api_key _ credentials
+    case "${DNS_PROVIDER:-desec}" in
+        desec)
+            if [[ -n "${DESEC_TOKEN_FILE:-}" ]]; then
+                token="$(read_private_file "$DESEC_TOKEN_FILE" DESEC_TOKEN_FILE 129)"
+                validate_desec_token "$token" || fail 'DESEC_TOKEN_FILE does not contain a valid deSEC API token.'
+                DESEC_TOKEN="$token"
+                return 0
+            fi
+            [[ -t 0 ]] || fail 'A deSEC API token is required; run the installer in an interactive terminal.'
+            for _ in 1 2 3; do
+                read -r -s -p 'deSEC API token (DNS update access for this domain): ' token
+                printf '\n' >&2
+                if validate_desec_token "$token"; then
+                    DESEC_TOKEN="$token"
+                    return 0
+                fi
+                printf 'DEN: Enter a valid deSEC token (16-128 letters, digits, or ._~+/=- characters).\n' >&2
+            done
+            fail 'A valid deSEC API token is required for dynamic DNS updates.'
+            ;;
+        dynu)
+            if [[ -n "${DYNU_DDNS_CREDENTIALS_FILE:-}" ]]; then
+                credentials="$(read_private_file "$DYNU_DDNS_CREDENTIALS_FILE" DYNU_DDNS_CREDENTIALS_FILE 2048)"
+                mapfile -t credentials <<< "$credentials"
+                [[ ${#credentials[@]} == 2 ]] || fail 'DYNU_DDNS_CREDENTIALS_FILE must contain exactly a username and update password on separate lines.'
+                username="${credentials[0]}"
+                password="${credentials[1]}"
+            else
+                [[ -t 0 ]] || fail 'Dynu username and IP update password are required; set DYNU_DDNS_CREDENTIALS_FILE for non-interactive installation.'
+                read -r -p 'Dynu username: ' username || fail 'Could not read the Dynu username.'
+                read -r -s -p 'Dynu IP update password: ' password || fail 'Could not read the Dynu IP update password.'
+                printf '\n' >&2
+            fi
+            validate_dynu_credential "$username" || fail 'Enter a valid Dynu username.'
+            [[ "$username" != *:* ]] || fail 'Dynu username cannot contain a colon.'
+            validate_dynu_credential "$password" || fail 'Enter a valid Dynu IP update password.'
+            DYNU_USERNAME="$username"
+            DYNU_PASSWORD="$password"
+            if uses_dns_challenge; then
+                if [[ -n "${DYNU_API_KEY_FILE:-}" ]]; then
+                    api_key="$(read_private_file "$DYNU_API_KEY_FILE" DYNU_API_KEY_FILE 4096)"
+                elif [[ -t 0 ]]; then
+                    read -r -s -p 'Dynu API key (for DNS certificate validation): ' api_key ||
+                        fail 'Could not read the Dynu API key.'
+                    printf '\n' >&2
+                else
+                    fail 'A Dynu API key is required for DNS certificate validation; set DYNU_API_KEY_FILE for non-interactive installation.'
+                fi
+                validate_dynu_api_key "$api_key" || fail 'Enter a valid Dynu API key.'
+                DYNU_API_KEY="$api_key"
+            fi
+            ;;
+        *) fail 'DNS_PROVIDER must be desec or dynu.' ;;
+    esac
+}
+
 request_ddns_token() {
-    local token _
-    if [[ -n "${DESEC_TOKEN_FILE:-}" ]]; then
-        [[ -f "$DESEC_TOKEN_FILE" && ! -L "$DESEC_TOKEN_FILE" ]] || fail 'DESEC_TOKEN_FILE must be a regular file, not a symlink.'
-        [[ "$(stat -c %u "$DESEC_TOKEN_FILE")" == "$EUID" ]] || fail 'DESEC_TOKEN_FILE must be owned by the installer user (root with sudo).'
-        (( (8#$(stat -c %a "$DESEC_TOKEN_FILE") & 077) == 0 )) || fail 'DESEC_TOKEN_FILE must not be accessible to group or other users; use chmod 600.'
-        (( $(stat -c %s "$DESEC_TOKEN_FILE") <= 129 )) || fail 'DESEC_TOKEN_FILE is too large.'
-        token="$(cat -- "$DESEC_TOKEN_FILE")" || fail 'Could not read DESEC_TOKEN_FILE.'
-        validate_desec_token "$token" || fail 'DESEC_TOKEN_FILE does not contain a valid deSEC API token.'
-        DESEC_TOKEN="$token"
-        return 0
-    fi
-    [[ -t 0 ]] || fail 'A deSEC API token is required; run the installer in an interactive terminal.'
-    for _ in 1 2 3; do
-        read -r -s -p 'deSEC API token (DNS update access for this domain): ' token
-        printf '\n' >&2
-        if validate_desec_token "$token"; then
-            DESEC_TOKEN="$token"
-            return 0
-        fi
-        printf 'DEN: Enter a valid deSEC token (16-128 letters, digits, or ._~+/=- characters).\n' >&2
-    done
-    fail 'A valid deSEC API token is required for dynamic DNS updates.'
+    request_dns_credentials
 }
 
 validate_desec_token() {
     [[ "${1:-}" =~ ^[A-Za-z0-9._~+/=-]{16,128}$ ]]
+}
+
+validate_dynu_credential() {
+    [[ -n "${1:-}" && ${#1} -le 2048 && "$1" != *$'\n'* && "$1" != *$'\r'* ]]
+}
+
+validate_dynu_api_key() {
+    [[ -n "${1:-}" && ${#1} -le 4096 && "$1" != *[[:space:]]* ]]
+}
+
+uses_dns_challenge() {
+    [[ "${ACME_CHALLENGE:-http}" == dns || "${ACME_CHALLENGE:-http}" == dns-desec ]]
 }
 
 validate_hostname() {
@@ -91,7 +149,8 @@ review_installation() {
     fi
     setup_section 'Review DEN setup'
     printf 'Server hostname: %s\nDomain: %s\nAdministrator email: %s\n' "$SERVER_HOSTNAME" "$DOMAIN" "$EMAIL"
-    printf '\nNetwork\n  Server LAN address: %s\n  Trusted LAN subnet: %s\n  Certificates: %s\n' "$LAN_IP" "$LAN_CIDR" "$ACME_CHALLENGE"
+    printf '\nNetwork\n  DNS provider: %s\n  Server LAN address: %s\n  Trusted LAN subnet: %s\n  Certificates: %s\n' \
+        "${DNS_PROVIDER:-desec}" "$LAN_IP" "$LAN_CIDR" "$ACME_CHALLENGE"
     printf '  Home: https://home.%s\n  Web: TCP 80/443\n  Home VPN: UDP %s\n' "$DOMAIN" "$WIREGUARD_PORT"
     printf '\nStorage\n  Application data: /srv/den\n  Media disk: %s\n  Backup disk: %s\n' "${MEDIA_MOUNT:-none (media stays on the system disk)}" "$BACKUP_MOUNT"
     if [[ -n "${MEDIA_MOUNT:-}" && "${SECONDARY_CACHE_ENABLED:-no}" == yes ]]; then
@@ -101,7 +160,6 @@ review_installation() {
         printf '  Shared media/backup storage: allowed.\n'
     fi
     printf '\nOptional services\n  KeePass: %s\n  Fluxer: %s\n  qBittorrent: %s\n' "$KEEPASS_ENABLED" "$FLUXER_ENABLED" "$QBITTORRENT_ENABLED"
-    printf '  Navidrome: %s\n' "${NAVIDROME_ENABLED:-no}"
     printf '  Cockpit integration: %s\n' "$COCKPIT_ENABLED"
     if [[ -n "${TV_CIDR:-}" ]]; then
         printf '  Isolated TV network: %s (DNS and Jellyfin only; router isolation required).\n' "$TV_CIDR"
@@ -220,6 +278,8 @@ validate_settings() {
     for key in DOMAIN EMAIL LAN_IP LAN_CIDR BACKUP_MOUNT; do
         [[ -n "${!key:-}" ]] || fail "Missing config key: $key"
     done
+    [[ "${DNS_PROVIDER:-desec}" == desec || "${DNS_PROVIDER:-desec}" == dynu ]] ||
+        fail 'DNS_PROVIDER must be desec or dynu.'
     [[ "$KEEPASS_ENABLED" == yes || "$KEEPASS_ENABLED" == no ]] || fail 'KEEPASS_ENABLED must be yes or no.'
     [[ "${COCKPIT_ENABLED:-yes}" == yes || "${COCKPIT_ENABLED:-yes}" == no ]] || fail 'COCKPIT_ENABLED must be yes or no.'
     [[ "$FLUXER_ENABLED" == yes || "$FLUXER_ENABLED" == no ]] || fail 'FLUXER_ENABLED must be yes or no.'
@@ -229,7 +289,8 @@ validate_settings() {
     [[ "${QBITTORRENT_VPN_ENABLED:-no}" != yes || "$QBITTORRENT_ENABLED" == yes ]] || fail 'Enable qBittorrent before its outbound VPN.'
     [[ "${ALLOW_SHARED_MEDIA_BACKUP:-no}" == yes || "${ALLOW_SHARED_MEDIA_BACKUP:-no}" == no ]] || fail 'ALLOW_SHARED_MEDIA_BACKUP must be yes or no.'
     [[ "${SECONDARY_CACHE_ENABLED:-no}" == yes || "${SECONDARY_CACHE_ENABLED:-no}" == no ]] || fail 'SECONDARY_CACHE_ENABLED must be yes or no.'
-    [[ "${ACME_CHALLENGE:-http}" == http || "${ACME_CHALLENGE:-http}" == dns-desec ]] || fail 'ACME_CHALLENGE must be http or dns-desec.'
+    [[ "${ACME_CHALLENGE:-http}" == http || "${ACME_CHALLENGE:-http}" == dns ||
+       "${ACME_CHALLENGE:-http}" == dns-desec ]] || fail 'ACME_CHALLENGE must be http or dns.'
     [[ "$UPDATE_REPOSITORY" =~ ^https://[a-zA-Z0-9.-]+/[a-zA-Z0-9._/-]+\.git$ || "$UPDATE_REPOSITORY" =~ ^git@[a-zA-Z0-9.-]+:[a-zA-Z0-9._/-]+\.git$ ]] || fail 'UPDATE_REPOSITORY must be an HTTPS or SSH Git repository URL without embedded credentials.'
     [[ ${#DOMAIN} -le 253 && "$DOMAIN" == *.* && "$DOMAIN" != *.local && "$DOMAIN" != *.localhost ]] || fail 'Use a public DNS domain.'
     local -a labels
@@ -265,8 +326,18 @@ validate_settings() {
 }
 
 write_environment() {
-    local destination="$1" key
-    validate_desec_token "${DESEC_TOKEN:-}" || fail 'A valid deSEC API token is required.'
+    local destination="$1" key provider="${DNS_PROVIDER:-desec}"
+    case "$provider" in
+        desec) validate_desec_token "${DESEC_TOKEN:-}" || fail 'A valid deSEC API token is required.' ;;
+        dynu)
+            validate_dynu_credential "${DYNU_USERNAME:-}" || fail 'A valid Dynu username is required.'
+            validate_dynu_credential "${DYNU_PASSWORD:-}" || fail 'A valid Dynu IP update password is required.'
+            if uses_dns_challenge; then
+                validate_dynu_api_key "${DYNU_API_KEY:-}" || fail 'A valid Dynu API key is required for DNS certificate validation.'
+            fi
+            ;;
+        *) fail 'DNS_PROVIDER must be desec or dynu.' ;;
+    esac
     mkdir -p "$destination" "$destination/private"
     chmod 700 "$destination"
     if [[ -f "$destination/.env" ]]; then
@@ -280,17 +351,27 @@ write_environment() {
     TV_CIDR="${TV_CIDR:-}"
     COCKPIT_ENABLED="${COCKPIT_ENABLED:-yes}"
     SECONDARY_CACHE_ENABLED="${SECONDARY_CACHE_ENABLED:-no}"
-    NAVIDROME_ENABLED="${NAVIDROME_ENABLED:-no}"
-    for key in DOMAIN EMAIL LAN_IP LAN_CIDR TV_CIDR COCKPIT_ENABLED MEDIA_MOUNT SECONDARY_CACHE_ENABLED BACKUP_MOUNT ALLOW_SHARED_MEDIA_BACKUP KEEPASS_ENABLED FLUXER_ENABLED QBITTORRENT_ENABLED QBITTORRENT_VPN_ENABLED NAVIDROME_ENABLED UPDATE_REPOSITORY ACME_CHALLENGE; do
+    for key in DOMAIN EMAIL LAN_IP LAN_CIDR DNS_PROVIDER TV_CIDR COCKPIT_ENABLED MEDIA_MOUNT SECONDARY_CACHE_ENABLED BACKUP_MOUNT ALLOW_SHARED_MEDIA_BACKUP KEEPASS_ENABLED FLUXER_ENABLED QBITTORRENT_ENABLED QBITTORRENT_VPN_ENABLED UPDATE_REPOSITORY ACME_CHALLENGE; do
         printf '%s=%s\n' "$key" "${!key}"
     done > "$destination/.env"
     printf 'DB_PASSWORD=%s\nNEXTCLOUD_ADMIN_PASSWORD=%s\nRESTIC_PASSWORD=%s\n' \
         "$DB_PASSWORD" "$NEXTCLOUD_ADMIN_PASSWORD" "$RESTIC_PASSWORD" >> "$destination/.env"
     chmod 600 "$destination/.env"
-    printf 'DOMAIN=%s\nFLUXER_ENABLED=%s\nQBITTORRENT_ENABLED=%s\nNAVIDROME_ENABLED=%s\nCOCKPIT_ENABLED=%s\nDESEC_TOKEN=%s\n' \
-        "$DOMAIN" "$FLUXER_ENABLED" "$QBITTORRENT_ENABLED" "$NAVIDROME_ENABLED" "$COCKPIT_ENABLED" "$DESEC_TOKEN" > "$destination/private/ddns.env"
+    if [[ "$provider" == desec ]]; then
+        printf 'DOMAIN=%s\nDNS_PROVIDER=desec\nFLUXER_ENABLED=%s\nQBITTORRENT_ENABLED=%s\nCOCKPIT_ENABLED=%s\nDESEC_TOKEN=%s\n' \
+            "$DOMAIN" "$FLUXER_ENABLED" "$QBITTORRENT_ENABLED" "$COCKPIT_ENABLED" "$DESEC_TOKEN" > "$destination/private/ddns.env"
+    else
+        printf '%s\n%s\n' "$DYNU_USERNAME" "$DYNU_PASSWORD" > "$destination/private/dynu-ddns-credentials"
+        chmod 600 "$destination/private/dynu-ddns-credentials"
+        printf 'DOMAIN=%s\nDNS_PROVIDER=dynu\nDYNU_DDNS_CREDENTIALS_FILE=%s/private/dynu-ddns-credentials\nFLUXER_ENABLED=%s\nQBITTORRENT_ENABLED=%s\nCOCKPIT_ENABLED=%s\n' \
+            "$DOMAIN" "$destination" "$FLUXER_ENABLED" "$QBITTORRENT_ENABLED" "$COCKPIT_ENABLED" > "$destination/private/ddns.env"
+        if uses_dns_challenge; then
+            printf '%s\n' "$DYNU_API_KEY" > "$destination/private/dynu-api-key"
+            chmod 600 "$destination/private/dynu-api-key"
+        fi
+    fi
     chmod 600 "$destination/private/ddns.env"
-    if [[ "$ACME_CHALLENGE" == dns-desec ]]; then
+    if [[ "$provider" == desec ]] && uses_dns_challenge; then
         printf '%s\n' "$DESEC_TOKEN" > "$destination/private/desec-token"
         chmod 600 "$destination/private/desec-token"
     fi

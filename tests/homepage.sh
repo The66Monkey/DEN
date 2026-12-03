@@ -109,11 +109,6 @@ if write_homepage 2>/dev/null; then fail 'Accepted invalid homepage URL.'; fi
 printf 'not json\n' > "$DEPLOY_DIR/private/home-addon.json"
 if write_homepage 2>/dev/null; then fail 'Accepted invalid homepage manifest.'; fi
 rm "$DEPLOY_DIR/private/home-addon.json"
-NAVIDROME_ENABLED=yes write_homepage
-grep -Fq "href=\"https://music.$DOMAIN/\"" "$DEPLOY_DIR/home/index.html"
-grep -Fq 'Navidrome - Music' "$DEPLOY_DIR/home/index.html"
-NAVIDROME_ENABLED=no write_homepage
-if grep -Fq "https://music.$DOMAIN/" "$DEPLOY_DIR/home/index.html"; then fail 'Disabled Navidrome retained its homepage link.'; fi
 rm "$DEPLOY_DIR/docs/images/mascot.png"
 if write_homepage 2>/dev/null; then fail 'Missing mascot returned success.'; fi
 printf 'Homepage mascot, GitHub link, SSH instructions, optional links and generation errors passed.\n'

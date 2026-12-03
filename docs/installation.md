@@ -14,7 +14,7 @@ DEN requires a backup filesystem separate from the primary drive.
 ## 1. Prepare the Server
 
 - [ ] Use a PC with an x86-64-v2 CPU. RAM: 4 GB minimum with optional services
-  off; 8 GB for all optional services (Fluxer, qBittorrent, Navidrome). Use Ethernet if possible.
+  off; 8 GB for all optional services (Fluxer, qBittorrent). Use Ethernet if possible.
 - [ ] In BIOS/UEFI, set **Restore on AC Power Loss** (or equivalent) to
   **Power On**, so the server starts automatically when power returns.
 - [ ] Install [Fedora Server](https://fedoraproject.org/server/download/) on the **primary drive**. Enable SSH and create your login.
@@ -44,17 +44,15 @@ GPU drivers and hardware acceleration are not installed automatically; see
   (`lsblk -o NAME,SIZE,FSTYPE,UUID,MODEL`). An existing `/etc/fstab` entry for
   the mountpoint is used as is.
 
-## 3. Set Up deSEC and the Router
+## 3. Set Up DNS and the Router
 
-- [ ] Add your domain at [deSEC](https://desec.io). If registered elsewhere,
-  follow deSEC's nameserver instructions without removing records you still use.
-- [ ] Create a deSEC API token (default permissions) and keep it ready for
-  installation. The installer creates the **A records** `vpn`, `home`, `media`,
-  `photos`, `files`, `git`, plus `server` (Cockpit), `downloads` (qBittorrent),
-  `music` (Navidrome) and `chat` (Fluxer) when enabled, pointing to your public
-  IPv4, and keeps them current. It creates no AAAA records.
+- [ ] Choose a supported DNS provider and prepare its account credentials.
+  Follow [DNS provider setup](dns-providers.md). deSEC supports a domain
+  registered elsewhere; Dynu provides free `*.dynu.com` hostnames and requires
+  its Wildcard Alias for DEN service names.
 - [ ] Forward **UDP 41873** to the server's LAN IP. Choose UDP, not TCP.
-  With DNS certificates (`dns-desec`) and Fluxer disabled, no web forwards are needed.
+  With DNS certificates (`ACME_CHALLENGE=dns`) and Fluxer disabled, no web
+  forwards are needed.
 - [ ] **If enabling Fluxer:** also forward **TCP 443, TCP 7881 and UDP 7882**
   directly to DEN. Chat and calls are public; other apps stay private.
   TCP 443 cannot simultaneously point to another server on the same public IP.
@@ -82,20 +80,23 @@ Keep `vpn.DOMAIN` pointed at the public IP in both public and local DNS.
 
   If you already have the checkout, just enter its directory.
 
-- [ ] Run the guided installer:
+- [ ] Run the installer; guided setup is the default:
 
   ```bash
-  sudo bash install.sh --guided
+  sudo bash install.sh
   ```
 
-  The installer asks for:
+  The installer asks you to choose deSEC or Dynu first, then asks for:
 
-  - domain, certificate email, LAN address and subnet (detected values are offered);
+  - public DNS zone, certificate email, LAN address and subnet (detected values are offered);
   - backup disk path (mounted for you; confirm the detected drive);
   - media path, or `none` to keep media on the primary disk. Entering the backup
     path here shares that disk and requires explicit confirmation;
-  - optional services under advanced settings (certificate method defaults to `dns-desec`);
-  - the deSEC token, after you review the settings.
+  - optional services under advanced settings (DNS certificate validation is
+    the guided default);
+  - provider credentials after you review the settings. Dynu asks for its
+    username and IP update password, and an API key when DNS certificate
+    validation is selected.
 
   Editing retains previous answers; enter `none` to clear a media path or TV subnet.
   The DNS check does not verify public DNS or router forwarding.
@@ -116,9 +117,11 @@ sudo bash install.sh /path/to/den.env
 ```
 
 In the interactive review, choose `R` to edit the file and reload it. For
-unattended installation, set `BACKUP_UUID` unless the drive is already in `/etc/fstab`, and set `DESEC_TOKEN_FILE` to a root-owned regular file
-with mode `0600` containing the token. The unattended path does not prompt for
-confirmation.
+unattended installation, set `BACKUP_UUID` unless the drive is already in
+`/etc/fstab`. For deSEC, set `DESEC_TOKEN_FILE` to a root-owned regular file
+with mode `0600` containing the token. For Dynu, see the credentials-file
+format in [DNS provider setup](dns-providers.md#settings-file-installation).
+The unattended path does not prompt for confirmation.
 
 SSH logins show a short DEN banner with the hostname, LAN IPv4 address, and
 service state. Run `sudo den status` for the detailed stack summary.
@@ -174,7 +177,6 @@ Complete only the services you enabled:
 | [ ] | Immich | `https://photos.DOMAIN` | Create admin; connect the mobile app for photo uploads. |
 | [ ] | Nextcloud | `https://files.DOMAIN` | Sign in as `admin` with the password below. |
 | [ ] | Forgejo | `https://git.DOMAIN` | Run `sudo den git-admin` over SSH, then use HTTPS Git. Optional private Git SSH is documented in [operations](operations.md#forgejo-git-access). |
-| [ ] | Navidrome | `https://music.DOMAIN` | Create the first administrator account. |
 | [ ] | qBittorrent | `https://downloads.DOMAIN` | Sign in as `admin`; get temporary password below and set a permanent one. For torrent-only protection, [upload a provider WireGuard profile](qbittorrent.md#optional-torrent-vpn). |
 | [ ] | Fluxer | `https://chat.DOMAIN` | Public chat/calls. Use setup token below to create admin; registration is invite-only. |
 

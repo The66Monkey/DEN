@@ -36,7 +36,8 @@ setup_dns_check() {
     else
         printf "  home.%s did not resolve using this server's DNS. Check the DNS records in docs/installation.md.\n" "$DOMAIN"
     fi
-    printf '  Verify deSEC records and token permissions, LAN IP reservation and UDP %s forwarding in your router.\n' "$WIREGUARD_PORT"
+    printf '  Verify %s DNS records and credentials, LAN IP reservation and UDP %s forwarding in your router.\n' \
+        "${DNS_PROVIDER:-deSEC}" "$WIREGUARD_PORT"
     printf '  Router forwarding and external VPN reachability have not been tested.\n'
     if [[ "$FLUXER_ENABLED" == yes ]]; then
         printf '  Public Fluxer also requires TCP 443/7881 and UDP 7882 forwarding.\n'
@@ -87,14 +88,22 @@ guided_installation() {
     BACKUP_MOUNT=/mnt/den-backup
     MEDIA_MOUNT=
     SECONDARY_CACHE_ENABLED=no
-    ACME_CHALLENGE=dns-desec
+    DNS_PROVIDER=desec
+    ACME_CHALLENGE=dns
     SERVER_HOSTNAME=FedoraDEN
     setup_section 'DEN guided setup'
-    printf 'Prepare Fedora, connect the backup disk (mounted for you), and set up deSEC and your router first; see docs/installation.md.\n'
+    printf 'Prepare Fedora, connect the backup disk (mounted for you), and prepare your DNS provider and router; see docs/installation.md.\n'
     printf 'Press Enter to keep a shown value. No disks will be formatted.\n'
+    while true; do
+        setup_input DNS_PROVIDER 'DNS provider (desec or dynu)' "$DNS_PROVIDER"
+        case "$DNS_PROVIDER" in
+            desec|dynu) break ;;
+            *) log 'Choose desec or dynu.' ;;
+        esac
+    done
     setup_suggest_network
     while true; do
-        setup_input DOMAIN 'Public domain (lowercase, e.g. example.net)' "$DOMAIN"
+        setup_input DOMAIN 'Public DNS zone (e.g. example.net or yourname.dynu.com)' "$DOMAIN"
         setup_input EMAIL 'Certificate email' "$EMAIL"
         setup_input LAN_IP 'Server LAN IPv4 address' "$LAN_IP"
         setup_input LAN_CIDR 'Trusted LAN subnet (e.g. 192.168.1.0/24)' "$LAN_CIDR"
@@ -124,9 +133,8 @@ guided_installation() {
             else
                 QBITTORRENT_VPN_ENABLED=no
             fi
-            setup_yes_no NAVIDROME_ENABLED 'Enable Navidrome' "$NAVIDROME_ENABLED"
             setup_yes_no COCKPIT_ENABLED 'Enable DEN Cockpit integration' "$COCKPIT_ENABLED"
-            setup_input ACME_CHALLENGE 'Certificate challenge (dns-desec or http)' "$ACME_CHALLENGE"
+            setup_input ACME_CHALLENGE 'Certificate challenge (dns or http)' "$ACME_CHALLENGE"
             setup_input UPDATE_REPOSITORY 'Automatic update Git repository' "$UPDATE_REPOSITORY"
             setup_input answer 'Isolated TV subnet, or none' "${TV_CIDR:-none}"
             if [[ "$answer" == none ]]; then TV_CIDR=; else TV_CIDR="$answer"; fi

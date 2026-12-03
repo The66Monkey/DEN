@@ -4,15 +4,20 @@ Use WireGuard for private apps away from home. Enabled Fluxer chat/calls are pub
 WireGuard also supplies the correct DNS.
 For LAN devices without VPN, set local DNS as described below.
 
-## deSEC Setup
+## DNS Provider Setup
 
-1. Add your domain at [deSEC](https://desec.io). If registered elsewhere,
-   follow deSEC's nameserver instructions; keep existing records you still need.
-2. Create an API token with default permissions (or one that can write the A
-   records below and `_acme-challenge` TXT records). DEN asks for it during installation.
+Choose `deSEC` or `Dynu` in guided setup. Provider account setup and free
+hostname alternatives are documented in [DNS providers](dns-providers.md).
 
-The installer and the DDNS timer create and update these **A records**, pointing
-to your router's public IPv4. Nothing needs to be entered in deSEC manually:
+### deSEC
+
+Add your domain at [deSEC](https://desec.io). If registered elsewhere, follow
+deSEC's nameserver instructions; keep existing records you still need. Create
+an API token with default permissions (or one that can write the A records
+below and `_acme-challenge` TXT records). DEN asks for it during installation.
+
+The installer and DDNS timer create and update these **A records**, pointing
+to your router's public IPv4:
 
 | Name | Service |
 | --- | --- |
@@ -25,19 +30,27 @@ to your router's public IPv4. Nothing needs to be entered in deSEC manually:
 | `server` | Cockpit (enabled by default) |
 | `chat` | Optional Fluxer |
 | `downloads` | Optional qBittorrent |
-| `music` | Optional Navidrome |
 
 Set `DOMAIN` to the domain alone, without a service prefix or `https://`.
 DEN creates no AAAA records and leaves the domain's root record and existing
 NS records unchanged. Certificate TXT records under `_acme-challenge` are
-managed by the ACME client in `dns-desec` mode; do not edit them.
+managed by the ACME client in `dns` mode; do not edit them.
 
-DEN and BASM can share a zone with separate API tokens and non-overlapping
+DEN and BASM can share a deSEC zone with separate API tokens and non-overlapping
 record permissions: DEN owns the names listed above, while BASM normally owns
 the root, `erp`, `mail`, `cloud` and `mx`. If DEN owns `chat`, leave BASM Fluxer
 unselected or choose a distinct BASM hostname. DDNS only updates addresses;
 Stalwart's MX, SPF, DKIM and DMARC setup belongs to BASM. DNS records alone do
 not solve the shared public HTTPS forwarding limitation described below.
+
+### Dynu
+
+Set `DOMAIN` to your Dynu hostname, such as `myname.dynu.com`, and enable
+**Wildcard Alias** for it in Dynu's DNS settings. The DDNS timer updates the
+main hostname; the wildcard makes DEN's service names resolve to its current
+IPv4 without creating a separate A alias for each name. DNS certificate
+validation uses Dynu's API key to manage temporary `_acme-challenge` TXT
+records.
 
 ## Port Forwarding
 
@@ -45,7 +58,7 @@ Reserve the server's LAN IP in your router, then forward:
 
 | Install setting | Ports forwarded to DEN |
 | --- | --- |
-| `ACME_CHALLENGE=dns-desec`, Fluxer off | **UDP 41873** only |
+| `ACME_CHALLENGE=dns`, Fluxer off | **UDP 41873** only |
 | `ACME_CHALLENGE=http` | TCP 80, TCP 443 and **UDP 41873** |
 | Fluxer enabled (either certificate mode) | Also **TCP 443, TCP 7881, UDP 7882** |
 
@@ -56,7 +69,7 @@ Your ISP must provide a reachable public IPv4; ask them if you are behind CGNAT.
 
 ### Coexisting with Another Web Server
 
-Use `ACME_CHALLENGE=dns-desec`. Leave the other server's TCP 80/443 forwards
+Use `ACME_CHALLENGE=dns`. Leave the other server's TCP 80/443 forwards
 unchanged and forward only UDP 41873 to DEN **when Fluxer is disabled**.
 Public Fluxer needs TCP 443 routed to DEN's edge; DNS certificates alone do
 not route browser traffic. With one public IP, both servers cannot own that

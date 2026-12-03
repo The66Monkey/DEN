@@ -1,0 +1,16 @@
+services:
+  traefik:
+    command:
+      - --certificatesresolvers.home.acme.email=${EMAIL:?required}
+      - --certificatesresolvers.home.acme.storage=/certificates/acme.json
+      - --certificatesresolvers.home.acme.dnschallenge.provider=dynu
+      - --certificatesresolvers.home.acme.dnschallenge.resolvers=1.1.1.1:53,1.0.0.1:53
+      - --certificatesresolvers.home.acme.dnschallenge.propagation.delaybeforechecks=60s
+      - --certificatesresolvers.home.acme.dnschallenge.propagation.requireallrns=true
+      - --ping=true
+      - --log.level=WARN
+    environment:
+      DYNU_API_KEY_FILE: /run/secrets/dynu-api-key
+      DYNU_PROPAGATION_TIMEOUT: '600'
+    volumes:
+      - ./private/dynu-api-key:/run/secrets/dynu-api-key:ro,z

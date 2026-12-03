@@ -1,5 +1,5 @@
 [Unit]
-Description=Update DEN deSEC DNS records with the current public IPv4
+Description=Update DEN DNS records with the current public IPv4
 Wants=network-online.target
 After=network-online.target
 

@@ -147,16 +147,20 @@ check_host() {
     printf 'HOST-CHECK:%s:%s\\n' "$DOMAIN" "$BACKUP_MOUNT"
     [[ "$BACKUP_MOUNT" != /mnt/bad ]] || fail 'Mount your separate backup disk first.'
 }
+prepare_backup_mount() { printf 'BACKUP-PREPARE\\n'; }
 ensure_backup_mount() { printf 'BACKUP-CHECK\\n'; }
 ip() { printf '2: eth0 inet 192.168.1.10/24 scope global eth0\\n'; }
 getent() { return 1; }
 guided_installation
-printf 'ACCEPTED:%s:%s:%s:%s:%s:%s\\n' "$DOMAIN" "$BACKUP_MOUNT" "$MEDIA_MOUNT" "$ALLOW_SHARED_MEDIA_BACKUP" "$FLUXER_ENABLED" "$SERVER_HOSTNAME"
+printf 'ACCEPTED:%s:%s:%s:%s:%s:%s:%s\\n' "$DNS_PROVIDER" "$DOMAIN" "$BACKUP_MOUNT" "$MEDIA_MOUNT" "$ALLOW_SHARED_MEDIA_BACKUP" "$FLUXER_ENABLED" "$SERVER_HOSTNAME"
 '''
-    def fields(domain=b"example.net\n", backup=b"\n", media=b"\n",
-               advanced=b"\n", hostname=b"\n"):
-        return [
-            ("Public domain (lowercase, e.g. example.net)", domain, None),
+    def fields(provider=b"desec\n", include_provider=True, domain=b"example.net\n",
+               backup=b"\n", media=b"\n", advanced=b"\n", hostname=b"\n"):
+        result = []
+        if include_provider:
+            result.append(("DNS provider (desec or dynu)", provider, None))
+        result += [
+            ("Public DNS zone (e.g. example.net or yourname.dynu.com)", domain, None),
             ("Certificate email", b"admin@example.net\n", None),
             ("Server LAN IPv4 address", b"192.168.1.10\n", None),
             ("Trusted LAN subnet", b"192.168.1.0/24\n", None),
@@ -165,12 +169,13 @@ printf 'ACCEPTED:%s:%s:%s:%s:%s:%s\\n' "$DOMAIN" "$BACKUP_MOUNT" "$MEDIA_MOUNT" 
             ("Server hostname (one label)", hostname, None),
             ("Configure optional services and advanced settings", advanced, None),
         ]
+        return result
 
     status, output = interactive(settings, fields(backup=b"/mnt/bad\n") + [
         ("Review settings and retry", b"yes\n", None),
-    ] + fields(domain=b"\n", backup=b"/mnt/den-backup\n") + [
+    ] + fields(include_provider=False, domain=b"\n", backup=b"/mnt/den-backup\n") + [
         ("Accept and install (A), edit settings (E), or cancel (C):", b"E\n", None),
-    ] + fields(domain=b"changed.example.net\n") + [
+    ] + fields(include_provider=False, domain=b"changed.example.net\n") + [
         ("Accept and install (A), edit settings (E), or cancel (C):", b"A\n", None),
     ], command=guided_command)
     assert status == 0, output
@@ -178,22 +183,23 @@ printf 'ACCEPTED:%s:%s:%s:%s:%s:%s\\n' "$DOMAIN" "$BACKUP_MOUNT" "$MEDIA_MOUNT" 
     assert "HOST-CHECK:changed.example.net:/mnt/den-backup" in output
     assert "Detected one private IPv4 address and subnet" in output
     assert "BACKUP-CHECK" in output
-    assert "ACCEPTED:changed.example.net:/mnt/den-backup::no:no:FedoraDEN" in output
+    assert "ACCEPTED:desec:changed.example.net:/mnt/den-backup::no:no:FedoraDEN" in output
     assert "did not resolve" in output and "have not been tested" in output
 
     status, output = interactive(settings, fields(domain=b"INVALID\n") + fields(
+        include_provider=False,
         domain=b"valid.example.net\n", hostname=b"bad hostname\n",
-    ) + fields(domain=b"\n", hostname=b"den-server\n") + [
+    ) + fields(include_provider=False, domain=b"\n", hostname=b"den-server\n") + [
         ("Accept and install (A), edit settings (E), or cancel (C):", b"A\n", None),
     ], command=guided_command)
     assert status == 0, output
     assert "Use a public DNS domain" in output
     assert "Invalid hostname" in output
-    assert "ACCEPTED:valid.example.net:/mnt/den-backup::no:no:den-server" in output
+    assert "ACCEPTED:desec:valid.example.net:/mnt/den-backup::no:no:den-server" in output
     assert output.count("HOST-CHECK:") == 1
 
     shared = fields(media=b"/mnt/den-backup\n", advanced=b"yes\n")
-    shared[6:6] = [
+    shared[7:7] = [
         ("Place Jellyfin and Immich caches", b"yes\n", None),
         ("Allow media and backups on the same filesystem", b"yes\n", None),
     ]
@@ -201,7 +207,6 @@ printf 'ACCEPTED:%s:%s:%s:%s:%s:%s\\n' "$DOMAIN" "$BACKUP_MOUNT" "$MEDIA_MOUNT" 
         ("Enable KeePass vault", b"\n", None),
         ("Enable public Fluxer", b"yes\n", None),
         ("Enable qBittorrent", b"\n", None),
-        ("Enable Navidrome", b"\n", None),
         ("Enable DEN Cockpit integration", b"\n", None),
         ("Certificate challenge", b"\n", None),
         ("Automatic update Git repository", b"\n", None),
@@ -210,15 +215,21 @@ printf 'ACCEPTED:%s:%s:%s:%s:%s:%s\\n' "$DOMAIN" "$BACKUP_MOUNT" "$MEDIA_MOUNT" 
     ]
     status, output = interactive(settings, shared, command=guided_command)
     assert status == 0, output
-    assert "ACCEPTED:example.net:/mnt/den-backup:/mnt/den-backup:yes:yes:FedoraDEN" in output
+    assert "ACCEPTED:desec:example.net:/mnt/den-backup:/mnt/den-backup:yes:yes:FedoraDEN" in output
     assert "PUBLIC chat/calls" in output and "Public Fluxer also requires" in output
+
+    dynu = fields(provider=b"dynu\n", domain=b"myname.dynu.com\n")
+    status, output = interactive(settings, dynu + [
+        ("Accept and install (A), edit settings (E), or cancel (C):", b"A\n", None),
+    ], command=guided_command)
+    assert status == 0, output
+    assert "ACCEPTED:dynu:myname.dynu.com:/mnt/den-backup::no:no:FedoraDEN" in output
 
     torrent = fields(advanced=b"yes\n") + [
         ("Enable KeePass vault", b"\n", None),
         ("Enable public Fluxer", b"\n", None),
         ("Enable qBittorrent", b"yes\n", None),
         ("Require a torrent-only VPN profile", b"yes\n", None),
-        ("Enable Navidrome", b"\n", None),
         ("Enable DEN Cockpit integration", b"\n", None),
         ("Certificate challenge", b"\n", None),
         ("Automatic update Git repository", b"\n", None),
@@ -235,7 +246,8 @@ printf 'ACCEPTED:%s:%s:%s:%s:%s:%s\\n' "$DOMAIN" "$BACKUP_MOUNT" "$MEDIA_MOUNT" 
     assert status == 0 and "ACCEPTED:" not in output
 
     status, output = interactive(settings, [
-        ("Public domain (lowercase, e.g. example.net)", b"\x04", None),
+        ("DNS provider (desec or dynu)", b"desec\n", None),
+        ("Public DNS zone (e.g. example.net or yourname.dynu.com)", b"\x04", None),
     ], command=guided_command)
     assert status != 0 and "ACCEPTED:" not in output
 

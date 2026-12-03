@@ -19,6 +19,16 @@ printf 'invalid token\n' > "$TEMP/token"
 if (request_ddns_token </dev/null) 2>/dev/null; then fail 'Accepted an invalid token file.'; fi
 unset DESEC_TOKEN_FILE DESEC_TOKEN
 if (request_ddns_token </dev/null) 2>/dev/null; then fail 'Accepted noninteractive install without a token file.'; fi
+printf 'dynu-user\ndynu-update-password\n' > "$TEMP/dynu-credentials"
+printf 'dynu-api-key\n' > "$TEMP/dynu-api-key"
+chmod 600 "$TEMP/dynu-credentials" "$TEMP/dynu-api-key"
+DNS_PROVIDER=dynu
+ACME_CHALLENGE=dns
+DYNU_DDNS_CREDENTIALS_FILE="$TEMP/dynu-credentials"
+DYNU_API_KEY_FILE="$TEMP/dynu-api-key"
+request_dns_credentials </dev/null
+[[ "$DYNU_USERNAME" == dynu-user && "$DYNU_PASSWORD" == dynu-update-password ]]
+[[ "$DYNU_API_KEY" == dynu-api-key ]]
 read_settings "$ROOT/config/example.env"
 validate_hostname FedoraDEN
 validate_hostname home-server
@@ -34,7 +44,6 @@ request_server_hostname </dev/null
 [[ "$FLUXER_ENABLED" == no ]]
 [[ "$QBITTORRENT_ENABLED" == no ]]
 [[ "$QBITTORRENT_VPN_ENABLED" == no ]]
-[[ "$NAVIDROME_ENABLED" == no ]]
 [[ "$MEDIA_MOUNT" == /mnt/den-storage ]]
 [[ "$SECONDARY_CACHE_ENABLED" == yes ]]
 [[ "$ACME_CHALLENGE" == http ]]
@@ -46,7 +55,6 @@ write_environment "$TEMP/deployment"
 [[ "$(stat -c %a "$TEMP/deployment/private/ddns.env")" == 600 ]]
 grep -Fxq 'DESEC_TOKEN=abcdefghijklmnopqrstuvwxyz12' "$TEMP/deployment/private/ddns.env"
 read_settings "$TEMP/deployment/.env"
-[[ "$NAVIDROME_ENABLED" == no ]]
 [[ ${#DB_PASSWORD} == 48 && ${#RESTIC_PASSWORD} == 48 ]]
 [[ "$KEEPASS_ENABLED" == no ]]
 [[ "$FLUXER_ENABLED" == no ]]
@@ -59,15 +67,19 @@ for invalid in 'LAN_IP=192.168.1.999' 'LAN_IP=192.168.2.10' 'LAN_IP=192.168.1.0'
         fail "Accepted invalid setting: $invalid"
     fi
 done
+if (DNS_PROVIDER=invalid; validate_settings) 2>/dev/null; then fail 'Accepted an invalid DNS provider.'; fi
 if (ALLOW_SHARED_MEDIA_BACKUP=maybe; validate_settings) 2>/dev/null; then fail 'Accepted an invalid shared-storage flag.'; fi
 if (SECONDARY_CACHE_ENABLED=maybe; validate_settings) 2>/dev/null; then fail 'Accepted an invalid secondary-cache flag.'; fi
 if (NAVIDROME_ENABLED=maybe; validate_settings) 2>/dev/null; then fail 'Accepted an invalid music flag.'; fi
 NAVIDROME_ENABLED=yes
 write_environment "$TEMP/music-deployment"
-grep -Fxq 'NAVIDROME_ENABLED=yes' "$TEMP/music-deployment/.env"
-grep -Fxq 'NAVIDROME_ENABLED=yes' "$TEMP/music-deployment/private/ddns.env"
+! grep -q '^NAVIDROME_ENABLED=' "$TEMP/music-deployment/.env"
+! grep -q '^NAVIDROME_ENABLED=' "$TEMP/music-deployment/private/ddns.env"
+printf 'NAVIDROME_ENABLED=yes\n' >> "$TEMP/music-deployment/.env"
+read_settings "$TEMP/music-deployment/.env"
+[[ "$NAVIDROME_ENABLED" == yes ]]
 read_settings "$TEMP/deployment/.env"
-[[ "$NAVIDROME_ENABLED" == no ]]
+[[ -z "${NAVIDROME_ENABLED:-}" ]]
 (MEDIA_MOUNT="$BACKUP_MOUNT"; ALLOW_SHARED_MEDIA_BACKUP=yes; validate_settings)
 ALLOW_SHARED_MEDIA_BACKUP=yes
 DESEC_TOKEN=abcdefghijklmnopqrstuvwxyz12
@@ -107,6 +119,19 @@ grep -Fxq "$DESEC_TOKEN" "$TEMP/dns-deployment/private/desec-token"
 read_settings "$TEMP/dns-deployment/.env"
 [[ "$ACME_CHALLENGE" == dns-desec ]]
 if (ACME_CHALLENGE=invalid; validate_settings) 2>/dev/null; then fail 'Accepted an invalid ACME challenge.'; fi
+DNS_PROVIDER=dynu
+ACME_CHALLENGE=dns
+DYNU_USERNAME=dynu-user
+DYNU_PASSWORD='dynu password'
+DYNU_API_KEY=dynu-api-key
+write_environment "$TEMP/dynu-deployment"
+grep -Fxq 'DNS_PROVIDER=dynu' "$TEMP/dynu-deployment/.env"
+grep -Fxq 'DNS_PROVIDER=dynu' "$TEMP/dynu-deployment/private/ddns.env"
+grep -Fxq "$DYNU_USERNAME" "$TEMP/dynu-deployment/private/dynu-ddns-credentials"
+grep -Fxq "$DYNU_PASSWORD" "$TEMP/dynu-deployment/private/dynu-ddns-credentials"
+grep -Fxq "$DYNU_API_KEY" "$TEMP/dynu-deployment/private/dynu-api-key"
+[[ "$(stat -c %a "$TEMP/dynu-deployment/private/dynu-ddns-credentials")" == 600 ]]
+[[ "$(stat -c %a "$TEMP/dynu-deployment/private/dynu-api-key")" == 600 ]]
 for subnet in '10.44.0.0/24' '172.30.44.0/24'; do
     if (LAN_CIDR="$subnet"; LAN_IP="${subnet%0/*}10"; validate_settings) 2>/dev/null; then exit 1; fi
 done

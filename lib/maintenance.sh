@@ -150,7 +150,7 @@ update_release() (
     source "$DEPLOY_DIR/lib/deploy.sh"
     source "$DEPLOY_DIR/lib/hosts/fedora.sh"
     source "$DEPLOY_DIR/lib/fluxer.sh"
-    if [[ "${QBITTORRENT_ENABLED:-no}" == yes || "${NAVIDROME_ENABLED:-no}" == yes ]]; then
+    if [[ "${QBITTORRENT_ENABLED:-no}" == yes ]]; then
         prepare_storage || return 1
     fi
     write_homepage || return 1

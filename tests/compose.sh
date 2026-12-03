@@ -56,30 +56,7 @@ jq -e '
     (.http.routers.home.middlewares == ["private", "headers"]) and
     (.http.services.home.loadBalancer.servers[0].url == "http://homepage:80")
 ' "$DEPLOY_DIR/routes.json" >/dev/null
-if [[ -n "${COMPOSE_BIN:-}" ]]; then
-    "$COMPOSE_BIN" --env-file "$DEPLOY_DIR/.env" -f "$DEPLOY_DIR/compose.yml" \
-        --profile music config --format json > "$DEPLOY_DIR/music.json"
-else
-    NAVIDROME_ENABLED=yes compose config --format json > "$DEPLOY_DIR/music.json"
-fi
-jq -e '
-    (.services | length == 13) and
-    (.services.navidrome.user == "1000:1000") and
-    (.services.navidrome.ports == null) and
-    (.services.navidrome.image | test("^navidrome/navidrome:[0-9.]+@sha256:[a-f0-9]{64}$")) and
-    (.services.navidrome.restart == "unless-stopped") and
-    (.services.navidrome.healthcheck.test == ["CMD", "curl", "-fsS", "http://localhost:4533/ping"]) and
-    (any(.services.navidrome.volumes[]; .source == "/srv/den/media/music" and .target == "/music" and .read_only == true and .bind.selinux == "z")) and
-    (any(.services.navidrome.volumes[]; .source == "/srv/den/navidrome" and .target == "/data" and .bind.selinux == "z"))
-' "$DEPLOY_DIR/music.json" >/dev/null
-NAVIDROME_ENABLED=yes write_routes
-jq -e '
-    .http.routers.music.rule == "Host(`music.home.example.net`)" and
-    .http.routers.music.middlewares == ["private", "headers"] and
-    .http.routers.music.tls.certResolver == "home" and
-    .http.services.music.loadBalancer.servers[0].url == "http://navidrome:4533"
-' "$DEPLOY_DIR/routes.json" >/dev/null
-write_routes
+jq -e '.services.navidrome == null' "$DEPLOY_DIR/rendered.json" >/dev/null
 jq -e '.http.routers.music == null and .http.services.music == null' "$DEPLOY_DIR/routes.json" >/dev/null
 mkdir -p "$DEPLOY_DIR/templates"
 cp "$ROOT/templates/compose.dns.yml" "$DEPLOY_DIR/templates/"
@@ -101,6 +78,32 @@ jq -e '
         (.[0].source | endswith("/private/desec-token"))) and
     ([.services.traefik.ports[].published] == ["80", "443"])
 ' "$DEPLOY_DIR/dns.json" >/dev/null
+DYNU_DEPLOY_DIR="$DEPLOY_DIR/dynu"
+DNS_PROVIDER=dynu
+ACME_CHALLENGE=dns
+DYNU_USERNAME=dynu-user
+DYNU_PASSWORD=dynu-password
+DYNU_API_KEY=dynu-api-key
+write_environment "$DYNU_DEPLOY_DIR"
+cp "$ROOT/templates/compose.yml" "$DYNU_DEPLOY_DIR/compose.yml"
+mkdir -p "$DYNU_DEPLOY_DIR/templates"
+cp "$ROOT/templates/compose.dns-dynu.yml" "$DYNU_DEPLOY_DIR/templates/"
+if [[ -n "${COMPOSE_BIN:-}" ]]; then
+    "$COMPOSE_BIN" --env-file "$DYNU_DEPLOY_DIR/.env" -f "$DYNU_DEPLOY_DIR/compose.yml" \
+        -f "$DYNU_DEPLOY_DIR/templates/compose.dns-dynu.yml" config --format json > "$DYNU_DEPLOY_DIR/dns.json"
+else
+    DEPLOY_DIR="$DYNU_DEPLOY_DIR" compose config --format json > "$DYNU_DEPLOY_DIR/dns.json"
+fi
+jq -e '
+    (.services.traefik.command | index("--certificatesresolvers.home.acme.dnschallenge.provider=dynu") != null) and
+    (all(.services.traefik.command[]; contains("httpchallenge") | not)) and
+    (.services.traefik.environment.DYNU_API_KEY_FILE == "/run/secrets/dynu-api-key") and
+    (.services.traefik.environment.DYNU_PROPAGATION_TIMEOUT == "600") and
+    (.services.traefik.environment.DESEC_TOKEN_FILE == null) and
+    ([.services.traefik.volumes[] | select(.target == "/run/secrets/dynu-api-key")] |
+        length == 1 and .[0].read_only == true and .[0].bind.selinux == "z" and
+        (.[0].source | endswith("/private/dynu-api-key")))
+' "$DYNU_DEPLOY_DIR/dns.json" >/dev/null
 jq -s -e '
     (.[0].services.traefik.command | map(select(contains("httpchallenge") | not))) ==
     (.[1].services.traefik.command | map(select(contains("dnschallenge") | not)))

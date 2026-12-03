@@ -23,11 +23,12 @@ compose() {
             files+=(-f "$DEPLOY_DIR/templates/compose.torrent-vpn.yml")
         fi
     fi
-    if [[ "${NAVIDROME_ENABLED:-no}" == yes ]]; then
-        profiles+=(--profile music)
-    fi
-    if [[ "${ACME_CHALLENGE:-http}" == dns-desec ]]; then
-        files+=(-f "$DEPLOY_DIR/templates/compose.dns.yml")
+    if [[ "${ACME_CHALLENGE:-http}" == dns || "${ACME_CHALLENGE:-http}" == dns-desec ]]; then
+        case "${DNS_PROVIDER:-desec}" in
+            desec) files+=(-f "$DEPLOY_DIR/templates/compose.dns.yml") ;;
+            dynu) files+=(-f "$DEPLOY_DIR/templates/compose.dns-dynu.yml") ;;
+            *) fail 'DNS_PROVIDER must be desec or dynu.' ;;
+        esac
     fi
     if [[ -f "$DEPLOY_DIR/private/external-edge" ]]; then
         files+=(-f "$DEPLOY_DIR/templates/compose.external-edge.yml")
@@ -171,7 +172,6 @@ write_homepage() {
     install -m 644 "$DEPLOY_DIR/docs/images/mascot.png" "$DEPLOY_DIR/home/mascot.png" || return 1
     jq -nr --arg domain "$DOMAIN" --arg ip "$LAN_IP" \
         --arg fluxer "${FLUXER_ENABLED:-no}" --arg torrents "${QBITTORRENT_ENABLED:-no}" --arg dns_admin "$dns_admin" --arg cockpit "${COCKPIT_ENABLED:-yes}" \
-        --arg music "${NAVIDROME_ENABLED:-no}" \
         --argjson addon "$addon" \
         --rawfile template "$DEPLOY_DIR/templates/home.html" '
         ([
@@ -183,7 +183,6 @@ write_homepage() {
             {name: "chat", label: "Fluxer - Chat (public, invite-only)", mark: "fluxer", symbol: "F"},
             {name: "chat", path: "/admin", label: "Fluxer - Administration", mark: "fluxer", symbol: "F"}
         ] else [] end)
-          + (if $music == "yes" then [{name: "music", label: "Navidrome - Music", mark: "navidrome", symbol: "N"}] else [] end)
           + (if $torrents == "yes" then [{name: "downloads", label: "qBittorrent - Downloads", mark: "qbittorrent", symbol: "q"}] else [] end)
           + (if $dns_admin == "yes" then [{name: "dns", label: "AdGuard Home - DNS", mark: "adguard", symbol: "A"}] else [] end)
           + (if $cockpit == "yes" then [{name: "server", label: "Cockpit - Server administration", mark: "cockpit", symbol: "C"}] else [] end)
@@ -219,7 +218,7 @@ write_routes() {
     merged="$(mktemp)" || { rm -f "$candidate"; return 1; }
     if [[ "${QBITTORRENT_VPN_ENABLED:-no}" == yes ]]; then torrent_host=torrent-vpn; fi
     if [[ -f "$DEPLOY_DIR/private/external-edge" && -f "$DEPLOY_DIR/private/infrastructure/compose.yml" ]]; then dns_admin=yes; fi
-    jq -n --arg domain "$DOMAIN" --arg ip "$LAN_IP" --arg lan "$LAN_CIDR" --arg tv "${TV_CIDR:-}" --arg cockpit "${COCKPIT_ENABLED:-yes}" --arg fluxer "${FLUXER_ENABLED:-no}" --arg torrents "${QBITTORRENT_ENABLED:-no}" --arg music "${NAVIDROME_ENABLED:-no}" --arg dns_admin "$dns_admin" --arg qbit "http://$torrent_host:$QBITTORRENT_WEBUI_PORT" --arg chat "http://172.30.44.1:$FLUXER_PROXY_PORT" '
+    jq -n --arg domain "$DOMAIN" --arg ip "$LAN_IP" --arg lan "$LAN_CIDR" --arg tv "${TV_CIDR:-}" --arg cockpit "${COCKPIT_ENABLED:-yes}" --arg fluxer "${FLUXER_ENABLED:-no}" --arg torrents "${QBITTORRENT_ENABLED:-no}" --arg dns_admin "$dns_admin" --arg qbit "http://$torrent_host:$QBITTORRENT_WEBUI_PORT" --arg chat "http://172.30.44.1:$FLUXER_PROXY_PORT" '
         {http: {
             middlewares: ({
                 private: {ipAllowList: {sourceRange: [$lan, "10.44.0.0/24"]}},
@@ -233,7 +232,7 @@ write_routes() {
             serversTransports: (if $cockpit == "yes" then {
                 cockpit: {rootCAs: ["/etc/traefik/cockpit/ca.crt"], serverName: "den-cockpit"}
             } else {} end),
-            routers: (reduce (["home", "media", "photos", "files", "git"] + (if $fluxer == "yes" then ["chat"] else [] end) + (if $torrents == "yes" then ["downloads"] else [] end) + (if $music == "yes" then ["music"] else [] end) + (if $dns_admin == "yes" then ["dns"] else [] end) + (if $cockpit == "yes" then ["server"] else [] end))[] as $name ({};
+            routers: (reduce (["home", "media", "photos", "files", "git"] + (if $fluxer == "yes" then ["chat"] else [] end) + (if $torrents == "yes" then ["downloads"] else [] end) + (if $dns_admin == "yes" then ["dns"] else [] end) + (if $cockpit == "yes" then ["server"] else [] end))[] as $name ({};
                 .[$name] = {rule: ("Host(`" + (if $name == "chat" then "chat." else $name + "." end) + $domain + "`)") ,
                     entryPoints: ["websecure"], service: $name,
                     middlewares: ((if $name == "chat" then ["headers"] elif $name == "media" and $tv != "" then ["media-private", "headers"] else ["private", "headers"] end) + (if $name == "files" then ["dav"] else [] end)),
@@ -250,7 +249,6 @@ write_routes() {
                 git: {loadBalancer: {servers: [{url: "http://forgejo:3000"}]}}
             } + (if $fluxer == "yes" then {chat: {loadBalancer: {servers: [{url: $chat}]}}} else {} end)
               + (if $torrents == "yes" then {downloads: {loadBalancer: {servers: [{url: $qbit}]}}} else {} end)
-              + (if $music == "yes" then {music: {loadBalancer: {servers: [{url: "http://navidrome:4533"}]}}} else {} end)
               + (if $dns_admin == "yes" then {dns: {loadBalancer: {servers: [{url: "http://dns:3000"}]}}} else {} end)
               + (if $cockpit == "yes" then {server: {loadBalancer: {servers: [{url: "https://172.30.44.1:9090"}], serversTransport: "cockpit"}}} else {} end))
         }}' > "$candidate" || { rm -f "$candidate" "$merged"; return 1; }
@@ -287,9 +285,6 @@ prepare_storage() {
     chmod 700 "$DATA_DIR/system" "$DATA_DIR/traefik"
     chown 1000:1000 "$DATA_DIR/jellyfin" "$DATA_DIR/cache/jellyfin" "$DATA_DIR/media" \
         "$DATA_DIR/media/movies" "$DATA_DIR/media/tv" "$DATA_DIR/media/music" "$DATA_DIR/forgejo"
-    if [[ "${NAVIDROME_ENABLED:-no}" == yes ]]; then
-        prepare_navidrome_storage || return 1
-    fi
     if [[ "${QBITTORRENT_ENABLED:-no}" == yes ]]; then
         mkdir -p "$DATA_DIR/qbittorrent" "$DATA_DIR/downloads/incomplete" "$DATA_DIR/downloads/complete"
         prepare_qbittorrent_config "$DATA_DIR/qbittorrent" "downloads.$DOMAIN"
@@ -299,42 +294,6 @@ prepare_storage() {
     fi
     [[ -f "$DATA_DIR/traefik/acme.json" ]] || install -m 600 /dev/null "$DATA_DIR/traefik/acme.json"
 }
-
-prepare_navidrome_storage() {
-    ensure_media_storage || return 1
-    [[ ! -L "$DATA_DIR/navidrome" ]] || fail 'Navidrome data directory cannot be a symlink.'
-    [[ -d "$DATA_DIR/media/music" ]] || fail 'The DEN music directory is missing.'
-    install -d -o 1000 -g 1000 -m 755 "$DATA_DIR/navidrome" || return 1
-}
-
-music_setup() (
-    local candidate
-    if [[ "${NAVIDROME_ENABLED:-no}" == yes ]]; then
-        prepare_navidrome_storage || fail 'Could not prepare Navidrome storage.'
-        log 'Starting only Navidrome; waiting up to 180 seconds for its health check.'
-        compose up -d --no-deps --wait --wait-timeout 180 navidrome ||
-            fail 'Navidrome did not become healthy; inspect den logs navidrome.'
-    else
-        NAVIDROME_ENABLED=yes compose stop --timeout 120 navidrome ||
-            fail 'Could not stop Navidrome.'
-    fi
-    write_routes || fail 'Could not update music HTTPS routing.'
-    write_homepage || fail 'Could not update the music homepage link.'
-    candidate="$(mktemp)" || return 1
-    trap 'rm -f "$candidate"' EXIT
-    write_vpn_dns > "$candidate" || fail 'Could not generate VPN DNS.'
-    cat "$candidate" > "$DEPLOY_DIR/private/dnsmasq.conf" || fail 'Could not save VPN DNS.'
-    systemctl restart den-dns || fail 'Could not restart VPN DNS.'
-    if [[ -f "$DEPLOY_DIR/private/ddns.env" ]]; then
-        awk -v enabled="${NAVIDROME_ENABLED:-no}" '
-            !/^NAVIDROME_ENABLED=/ {print}
-            END {print "NAVIDROME_ENABLED=" enabled}
-        ' "$DEPLOY_DIR/private/ddns.env" > "$candidate" || fail 'Could not generate music DDNS settings.'
-        cat "$candidate" > "$DEPLOY_DIR/private/ddns.env" || fail 'Could not save music DDNS settings.'
-        systemctl start den-ddns.service || fail 'Could not update music public DNS.'
-    fi
-    log "Navidrome: ${NAVIDROME_ENABLED:-no}. When enabled, open https://music.$DOMAIN/ and create its first administrator."
-)
 
 prepare_qbittorrent_config() {
     local directory="$1" domains="$2"
@@ -465,9 +424,6 @@ EOF
     if [[ "${QBITTORRENT_ENABLED:-no}" == yes ]]; then
         printf 'host-record=downloads.%s,%s\n' "$DOMAIN" "$LAN_IP"
     fi
-    if [[ "${NAVIDROME_ENABLED:-no}" == yes ]]; then
-        printf 'host-record=music.%s,%s\n' "$DOMAIN" "$LAN_IP"
-    fi
     if [[ -f "$DEPLOY_DIR/private/external-edge" && -f "$DEPLOY_DIR/private/infrastructure/compose.yml" ]]; then
         printf 'host-record=dns.%s,%s\n' "$DOMAIN" "$LAN_IP"
     fi
@@ -497,8 +453,43 @@ install_host_config() {
     systemctl enable --now den-ddns.timer
 }
 
+retire_navidrome() (
+    local ids candidate env_candidate='' id status
+    if grep -q '^NAVIDROME_ENABLED=' "$DEPLOY_DIR/.env"; then
+        :
+    else
+        status=$?
+        [[ "$status" == 1 ]] && return 0
+        return "$status"
+    fi
+    ids="$(docker ps -aq --filter label=com.docker.compose.project=den \
+        --filter label=com.docker.compose.service=navidrome)" || return 1
+    for id in $ids; do
+        docker stop --time 120 "$id" || return 1
+        docker rm "$id" || return 1
+    done
+    write_routes || return 1
+    write_homepage || return 1
+    candidate="$(mktemp "$DEPLOY_DIR/private/.music-retirement.XXXXXX")" || return 1
+    trap 'rm -f "$candidate" "${env_candidate:-$candidate}"' EXIT
+    write_vpn_dns > "$candidate" || return 1
+    cat "$candidate" > "$DEPLOY_DIR/private/dnsmasq.conf" || return 1
+    systemctl restart den-dns || return 1
+    if [[ -f "$DEPLOY_DIR/private/ddns.env" ]]; then
+        sed '/^NAVIDROME_ENABLED=/d' "$DEPLOY_DIR/private/ddns.env" > "$candidate" || return 1
+        chmod --reference="$DEPLOY_DIR/private/ddns.env" "$candidate" || return 1
+        mv -f "$candidate" "$DEPLOY_DIR/private/ddns.env" || return 1
+    fi
+    env_candidate="$(mktemp "$DEPLOY_DIR/.env.XXXXXX")" || return 1
+    sed '/^NAVIDROME_ENABLED=/d' "$DEPLOY_DIR/.env" > "$env_candidate" || return 1
+    chmod --reference="$DEPLOY_DIR/.env" "$env_candidate" || return 1
+    mv -f "$env_candidate" "$DEPLOY_DIR/.env" || return 1
+    log 'Removed Navidrome; its data and music files were retained.'
+)
+
 start_stack() {
     local -a services=()
+    retire_navidrome || fail 'Could not retire Navidrome; retry DEN startup after resolving the error.'
     addon_hook prepare || return 1
     if [[ "${QBITTORRENT_VPN_ENABLED:-no}" == yes ]] && ! torrent_vpn_profile_ready; then
         log 'Torrent VPN profile is missing: qBittorrent remains stopped. Import it with den torrent-vpn /absolute/path.conf.'
@@ -516,9 +507,6 @@ show_summary() {
     printf '\nHome: https://home.%s\nMedia: https://media.%s\nPhotos: https://photos.%s\nFiles: https://files.%s\nGit: https://git.%s\n' "$DOMAIN" "$DOMAIN" "$DOMAIN" "$DOMAIN" "$DOMAIN"
     if [[ "${COCKPIT_ENABLED:-yes}" == yes ]]; then
         printf 'Server administration: https://server.%s (Fedora login; trusted LAN/VPN).\n' "$DOMAIN"
-    fi
-    if [[ "${NAVIDROME_ENABLED:-no}" == yes ]]; then
-        printf 'Music: https://music.%s (Navidrome; create its first administrator).\n' "$DOMAIN"
     fi
     if [[ -f "$DEPLOY_DIR/private/external-edge" && -f "$DEPLOY_DIR/private/infrastructure/compose.yml" ]]; then
         printf 'DNS administration: https://dns.%s (trusted LAN/VPN).\n' "$DOMAIN"

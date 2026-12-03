@@ -11,70 +11,47 @@ CALLS="$TEMP/calls"
 read_settings "$ROOT/config/example.env"
 DESEC_TOKEN=abcdefghijklmnopqrstuvwxyz12
 write_environment "$DEPLOY_DIR"
-mkdir -p "$DATA_DIR/media/music" "$DEPLOY_DIR/templates" "$DEPLOY_DIR/docs/images"
+mkdir -p "$DATA_DIR/navidrome" "$DATA_DIR/media/music" "$DEPLOY_DIR/templates" "$DEPLOY_DIR/docs/images"
 cp "$ROOT/templates/home.html" "$DEPLOY_DIR/templates/"
 cp "$ROOT/docs/images/mascot.png" "$DEPLOY_DIR/docs/images/"
-(
-    env() { printf '%s\n' "$*" > "$CALLS"; }
-    NAVIDROME_ENABLED=yes QBITTORRENT_ENABLED=no compose config --services
-    grep -Fq -- '--profile music config --services' "$CALLS"
-    ! grep -Fq -- '--profile torrents' "$CALLS"
-    NAVIDROME_ENABLED=yes QBITTORRENT_ENABLED=yes compose config --services
-    grep -Fq -- '--profile torrents --profile music config --services' "$CALLS"
-    NAVIDROME_ENABLED=no QBITTORRENT_ENABLED=no compose config --services
-    ! grep -Fq -- '--profile music' "$CALLS"
-)
-ensure_media_storage() { printf 'storage\n' >> "$CALLS"; }
-install() {
-    if [[ "$1" == -d && "$2" == -o ]]; then
-        mkdir -p "${@: -1}"
-    else
-        command install "$@"
-    fi
-}
-ln -s "$TEMP/outside" "$DATA_DIR/navidrome"
-if (prepare_navidrome_storage) 2>/dev/null; then fail 'Accepted symlinked Navidrome storage.'; fi
-rm "$DATA_DIR/navidrome"
-FAIL_START=no
-FAIL_DNS=no
-compose() {
-    printf 'compose %s\n' "$*" >> "$CALLS"
-    [[ "$FAIL_START" == no ]]
-}
-systemctl() {
-    printf 'systemctl %s\n' "$*" >> "$CALLS"
-    [[ "$FAIL_DNS" == no ]]
-}
-NAVIDROME_ENABLED=yes
-: > "$CALLS"
-music_setup
-grep -Fxq 'compose up -d --no-deps --wait --wait-timeout 180 navidrome' "$CALLS"
-grep -Fxq 'systemctl restart den-dns' "$CALLS"
-grep -Fxq 'systemctl start den-ddns.service' "$CALLS"
-grep -Fxq 'host-record=music.home.example.net,192.168.1.10' "$DEPLOY_DIR/private/dnsmasq.conf"
-grep -Fxq 'NAVIDROME_ENABLED=yes' "$DEPLOY_DIR/private/ddns.env"
-grep -Fxq 'DESEC_TOKEN=abcdefghijklmnopqrstuvwxyz12' "$DEPLOY_DIR/private/ddns.env"
-jq -e '.http.routers.music.middlewares == ["private", "headers"]' "$DEPLOY_DIR/routes.json" >/dev/null
-grep -Fq 'Navidrome - Music' "$DEPLOY_DIR/home/index.html"
-music_setup >/dev/null
-[[ "$(grep -c '^NAVIDROME_ENABLED=' "$DEPLOY_DIR/private/ddns.env")" == 1 ]]
 printf 'retained\n' > "$DATA_DIR/navidrome/fixture"
-NAVIDROME_ENABLED=no
+printf 'music\n' > "$DATA_DIR/media/music/fixture"
+printf 'NAVIDROME_ENABLED=yes\n' >> "$DEPLOY_DIR/.env"
+printf 'NAVIDROME_ENABLED=yes\n' >> "$DEPLOY_DIR/private/ddns.env"
+docker() {
+    printf 'docker %s\n' "$*" >> "$CALLS"
+    case "$1" in
+        ps) printf 'old-container\n' ;;
+        stop) [[ "${FAIL_STOP:-no}" == no ]] ;;
+    esac
+}
+systemctl() { printf 'systemctl %s\n' "$*" >> "$CALLS"; }
+FAIL_STOP=yes
+if retire_navidrome; then fail 'Failed container stop returned success.'; fi
+grep -Fxq 'NAVIDROME_ENABLED=yes' "$DEPLOY_DIR/.env"
+! grep -q '^docker rm ' "$CALLS"
+FAIL_STOP=no
 : > "$CALLS"
-music_setup
-grep -Fxq 'compose stop --timeout 120 navidrome' "$CALLS"
-! grep -q '^compose up ' "$CALLS"
-[[ "$(cat "$DATA_DIR/navidrome/fixture")" == retained ]]
-jq -e '.http.routers.music == null' "$DEPLOY_DIR/routes.json" >/dev/null
+retire_navidrome
+grep -Fxq 'docker ps -aq --filter label=com.docker.compose.project=den --filter label=com.docker.compose.service=navidrome' "$CALLS"
+grep -Fxq 'docker stop --time 120 old-container' "$CALLS"
+grep -Fxq 'docker rm old-container' "$CALLS"
+grep -Fxq 'systemctl restart den-dns' "$CALLS"
+! grep -q '^NAVIDROME_ENABLED=' "$DEPLOY_DIR/.env"
+! grep -q '^NAVIDROME_ENABLED=' "$DEPLOY_DIR/private/ddns.env"
+grep -Fxq 'DESEC_TOKEN=abcdefghijklmnopqrstuvwxyz12' "$DEPLOY_DIR/private/ddns.env"
+! grep -q '^host-record=music\.' "$DEPLOY_DIR/private/dnsmasq.conf"
+jq -e '.http.routers.music == null and .http.services.music == null' "$DEPLOY_DIR/routes.json" >/dev/null
 ! grep -Fq 'Navidrome - Music' "$DEPLOY_DIR/home/index.html"
-! grep -Fq 'host-record=music.' "$DEPLOY_DIR/private/dnsmasq.conf"
-grep -Fxq 'NAVIDROME_ENABLED=no' "$DEPLOY_DIR/private/ddns.env"
-NAVIDROME_ENABLED=yes
-FAIL_START=yes
+[[ "$(cat "$DATA_DIR/navidrome/fixture")" == retained ]]
+[[ "$(cat "$DATA_DIR/media/music/fixture")" == music ]]
 : > "$CALLS"
-if (music_setup) >/dev/null 2>&1; then fail 'Failed music startup returned success.'; fi
-! grep -q '^systemctl ' "$CALLS"
-FAIL_START=no
-FAIL_DNS=yes
-if (music_setup) >/dev/null 2>&1; then fail 'Failed music DNS refresh returned success.'; fi
-printf 'Optional music profiles, targeted setup, private routing, DNS, errors and retained data passed.\n'
+retire_navidrome
+[[ ! -s "$CALLS" ]]
+(
+    unset -f uses_dns_challenge
+    env() { printf '%s\n' "$*" > "$CALLS"; }
+    ACME_CHALLENGE=dns-desec compose config --services
+    grep -Fq -- '-f '"$DEPLOY_DIR"'/templates/compose.dns.yml' "$CALLS"
+)
+printf 'Navidrome retirement, preserved data and retry checks passed.\n'

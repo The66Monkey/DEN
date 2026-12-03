@@ -29,7 +29,9 @@ native AdGuard is not currently installed or managed by DEN.
 
 ## Preparation and explicit migration
 
-Use DNS-challenge certificates (`ACME_CHALLENGE=dns-desec`). Review and back up
+This independent edge Compose project remains deSEC-specific; the core
+`DNS_PROVIDER` selection does not change it. For the main DEN stack, DNS
+validation uses `ACME_CHALLENGE=dns`. Review and back up
 the current router, DNS, routes, certificates and private deployment settings.
 Never publish API tokens, ACME accounts/private keys or copied AdGuard settings.
 Check that `172.30.45.0/24`, LAN TCP/UDP 53 and loopback TCP 3080 are free.
@@ -47,8 +49,11 @@ The existing `den_home` network must exist before starting infrastructure.
    The template expects AdGuard's internal UI on port 3000; adjust migrated
    `http.address` if needed. Restrict DNS clients to your LAN/VPN and the DNS
    container's bridge subnet. Never expose port 53 or the management UI publicly.
-3. Keep `/srv/den/traefik/acme.json` and the private deSEC token in their existing
-   locations. The edge retains `172.30.44.2`, which Nextcloud already trusts.
+3. Keep `/srv/den/traefik/acme.json` in its existing location and provide a
+   root-owned mode-`0600` deSEC API token at `/opt/den/private/desec-token`.
+   The installer creates this file when the core stack uses deSEC with DNS
+   validation; when the core stack uses Dynu, create the separate deSEC token
+   file for this optional edge. The edge retains `172.30.44.2`, which Nextcloud already trusts.
    It also provides a `business` resolver using deSEC DNS-01, stored separately
    in `business-acme.json`. The business resolver uses the existing deSEC token.
    Business certificates in this store use DNS-01 for renewal. Only one proxy may

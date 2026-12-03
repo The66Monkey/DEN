@@ -13,6 +13,9 @@ if [[ "$*" == *https://api.ipify.org* ]]; then
 fi
 printf '%s\n' "$*" >> "$DDNS_REQUEST_LOG"
 cat > "$DDNS_CURL_CONFIG"
+if grep -Fq 'https://api.dynu.com/nic/update?' "$DDNS_CURL_CONFIG"; then
+    printf '%s\n' "${DDNS_DYNU_RESPONSE:-good $DDNS_TEST_IP}"
+fi
 EOF
 chmod +x "$TEMP/bin/curl"
 export PATH="$TEMP/bin:$PATH"
@@ -42,11 +45,6 @@ printf '%s\n' "$DDNS_TEST_IP" > "$STATE_FILE"
 bash "$ROOT/templates/ddns-update.sh" "$STATE_FILE"
 grep -Fq 'hostname=vpn.' "$DDNS_REQUEST_LOG"
 
-export NAVIDROME_ENABLED=yes
-: > "$DDNS_REQUEST_LOG"
-bash "$ROOT/templates/ddns-update.sh" "$STATE_FILE"
-grep -Fq ",music.$DOMAIN," "$DDNS_REQUEST_LOG"
-export NAVIDROME_ENABLED=no
 export FLUXER_ENABLED=no
 export QBITTORRENT_ENABLED=no
 : > "$DDNS_REQUEST_LOG"
@@ -62,9 +60,30 @@ export COCKPIT_ENABLED=no
 bash "$ROOT/templates/ddns-update.sh" "$STATE_FILE"
 ! grep -Fq "server.$DOMAIN" "$DDNS_REQUEST_LOG"
 
+export DNS_PROVIDER=dynu
+export DOMAIN=myname.dynu.com
+export DYNU_USERNAME=dynu-user
+export DYNU_PASSWORD='update password'
+export DDNS_TEST_IP=198.51.100.11
+: > "$DDNS_REQUEST_LOG"
+output="$(bash "$ROOT/templates/ddns-update.sh" "$STATE_FILE")"
+grep -Fq 'https://api.dynu.com/nic/update?hostname=myname.dynu.com&myip=198.51.100.11' "$DDNS_CURL_CONFIG"
+grep -Fxq 'user = "dynu-user:update password"' "$DDNS_CURL_CONFIG"
+grep -Fxq 'DEN DDNS: dynu DNS records updated.' <<< "$output"
+[[ "$(head -1 "$STATE_FILE")" == "$DDNS_TEST_IP" ]]
+
+export DDNS_TEST_IP=198.51.100.12
+export DDNS_DYNU_RESPONSE=badauth
+if bash "$ROOT/templates/ddns-update.sh" "$STATE_FILE" 2>/dev/null; then
+    printf 'Accepted a failed Dynu IP update.\n' >&2
+    exit 1
+fi
+[[ "$(head -1 "$STATE_FILE")" == 198.51.100.11 ]]
+
+unset DDNS_DYNU_RESPONSE
 export DDNS_TEST_IP=999.51.100.10
 if bash "$ROOT/templates/ddns-update.sh" "$STATE_FILE" 2>/dev/null; then
     printf 'Accepted an invalid public IPv4 address.\n' >&2
     exit 1
 fi
-printf 'deSEC DDNS updater checks passed.\n'
+printf 'DNS provider DDNS updater checks passed.\n'

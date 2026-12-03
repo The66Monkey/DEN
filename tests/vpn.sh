@@ -27,10 +27,6 @@ grep -Fxq 'host-record=media.home.example.net,192.168.1.10' "$DEPLOY_DIR/private
 if grep -Eq 'address=/|local=/|host-record=vpn\\.' "$DEPLOY_DIR/private/dnsmasq.conf"; then
     fail 'VPN DNS overrides the public endpoint or other services sharing the domain.'
 fi
-NAVIDROME_ENABLED=yes write_vpn_dns > "$TEMP/music-dns.conf"
-grep -Fxq 'host-record=music.home.example.net,192.168.1.10' "$TEMP/music-dns.conf"
-NAVIDROME_ENABLED=no write_vpn_dns > "$TEMP/music-dns.conf"
-if grep -Fq 'host-record=music.' "$TEMP/music-dns.conf"; then fail 'Disabled music retained its VPN DNS record.'; fi
 vpn_add phone >/dev/null
 grep -Fq 'Endpoint = vpn.home.example.net:41873' "$DEPLOY_DIR/private/phone.conf"
 grep -Fq 'Address = 10.44.0.3/32' "$DEPLOY_DIR/private/phone.conf"

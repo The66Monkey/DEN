@@ -29,28 +29,13 @@ Install [Finamp](https://github.com/finamp-app/finamp) on your phone and connect
 `https://media.YOUR-DOMAIN/` with your Jellyfin account. Finamp is a client,
 not a server container.
 
-Navidrome is an optional DEN service using the same music directory read-only.
-Its database, users and cache are stored in `/srv/den/navidrome` and included
-in DEN backups. Navidrome accounts are separate from Jellyfin accounts.
-
-To enable Navidrome on an existing installation:
-
-1. For LAN use without VPN, point `music.YOUR-DOMAIN` to DEN's LAN address
-   in local DNS. The public `music` record is created by DDNS; the deSEC token
-   needs access to `music` and `_acme-challenge.music`.
-2. Set `NAVIDROME_ENABLED=yes` in `/opt/den/.env`.
-3. Run `sudo den music-setup`.
-4. Open **Navidrome - Music** on the DEN homepage and create the first
-   administrator account.
-
-The setup command starts only Navidrome and updates its private HTTPS route,
-homepage link, VPN DNS and DDNS. No container port is published on the host.
-To disable it, set `NAVIDROME_ENABLED=no` and rerun `sudo den music-setup`;
-its data and music files are retained. The next DDNS run omits disabled names
-but does not delete existing public records.
-
-For an empty library, check that music files exist under `/srv/den/media/music`
-and are readable by UID 1000, then inspect `sudo den logs navidrome`.
+For genre-weighted random playlists, optionally install
+[JellyMix](https://github.com/steveshannon/jellyfin-plugin-jellymix) from
+Jellyfin's plugin catalog: add `https://jellymix.org/manifest.json` under
+**Dashboard > Plugins > Repositories**, install JellyMix, and restart Jellyfin.
+Open **Plugins > JellyMix**, select the music library and genres, adjust the
+genre weights, and save the generated playlist. Music files need genre metadata.
+JellyMix selects from the existing library; it does not supply a music catalog.
 
 ## Secondary cache storage
 
