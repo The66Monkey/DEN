@@ -33,6 +33,7 @@ for enabled in no yes; do
         jq -e '
             (.services | length == 13) and
             (.services.qbittorrent.ports == null) and
+            (.services.qbittorrent.entrypoint == null) and
             (.services.qbittorrent.profiles == ["torrents"]) and
             (.services.qbittorrent.environment.WEBUI_PORT == "18427") and
             (.services.qbittorrent.image | test(":5\\.3\\.0_v2\\.1\\.2-ls485@sha256:[a-f0-9]{64}$")) and

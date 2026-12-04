@@ -17,6 +17,9 @@ on the system filesystem.
 
 - [ ] Use a PC with an x86-64-v2 CPU. RAM: 4 GB minimum with optional services
   off; 8 GB for all optional services (Fluxer, qBittorrent). Use Ethernet if possible.
+- [ ] Provide at least 40 GB on the primary drive for Fedora and the initial DEN
+  installation. This size has been tested, not established as the smallest
+  possible; allow more space for updates, app data and system-disk backups.
 - [ ] In BIOS/UEFI, set **Restore on AC Power Loss** (or equivalent) to
   **Power On**, so the server starts automatically when power returns.
 - [ ] Install [Fedora Server](https://fedoraproject.org/server/download/) on the **primary drive**. Enable SSH and create your login.

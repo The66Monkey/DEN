@@ -40,8 +40,10 @@ services:
   qbittorrent:
     networks: !reset []
     network_mode: service:torrent-vpn
+    entrypoint: ["/bin/sh", "/opt/den/torrent-wait-for-vpn.sh"]
     volumes:
       - ./templates/torrent-resolv.conf:/etc/resolv.conf:ro,z
+      - ./templates/torrent-wait-for-vpn.sh:/opt/den/torrent-wait-for-vpn.sh:ro,z
     depends_on:
       torrent-vpn:
         condition: service_healthy

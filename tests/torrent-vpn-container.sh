@@ -13,7 +13,7 @@ cleanup() {
     local result=$?
     trap - EXIT
     local container
-    for container in "$NAME-probe" "$NAME"; do
+    for container in "$NAME-wait" "$NAME-probe" "$NAME"; do
         if docker container inspect "$container" >/dev/null 2>&1; then
             docker rm -f "$container" >/dev/null || result=1
         fi
@@ -46,6 +46,20 @@ AllowedIPs = 0.0.0.0/0
 PY
 chmod 600 "$TEMP/wg0.conf"
 install -m 644 "$ROOT/templates/torrent-resolv.conf" "$TEMP/resolv.conf"
+install -m 644 "$ROOT/templates/torrent-wait-for-vpn.sh" "$TEMP/wait.sh"
+docker run -d --name "$NAME-wait" --network none --entrypoint /bin/sh \
+    -v "$TEMP/wait.sh:/opt/den/torrent-wait-for-vpn.sh:ro,z" \
+    "$QBIT_IMAGE" /opt/den/torrent-wait-for-vpn.sh >/dev/null
+sleep 6
+[[ "$(docker inspect --format '{{.State.Running}}' "$NAME-wait")" == true ]] ||
+    fail 'qBittorrent VPN startup gate exited without a tunnel.'
+docker logs "$NAME-wait" 2>&1 | grep -Fq 'waiting for the torrent VPN tunnel' ||
+    fail 'qBittorrent VPN startup gate did not report waiting.'
+processes="$(docker top "$NAME-wait" -eo pid,comm)" ||
+    fail 'Could not inspect processes in the VPN startup gate.'
+if grep -Eq '[[:space:]]qbittorrent-nox$' <<< "$processes"; then
+    fail 'qBittorrent started without a VPN tunnel.'
+fi
 docker network create "$NETWORK" >/dev/null
 docker run --rm --network "$NETWORK" --cap-drop ALL \
     --entrypoint /usr/bin/curl "$QBIT_IMAGE" -fsS --connect-timeout 10 --max-time 20 \

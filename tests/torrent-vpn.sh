@@ -12,7 +12,8 @@ write_environment "$DEPLOY_DIR"
 cp "$ROOT/templates/compose.yml" "$DEPLOY_DIR/compose.yml"
 mkdir -p "$DEPLOY_DIR/templates"
 cp "$ROOT/templates/compose.torrents.yml" "$ROOT/templates/compose.torrent-vpn.yml" \
-    "$ROOT/templates/import-torrent-wireguard.py" "$ROOT/templates/torrent-resolv.conf" "$DEPLOY_DIR/templates/"
+    "$ROOT/templates/import-torrent-wireguard.py" "$ROOT/templates/torrent-resolv.conf" \
+    "$ROOT/templates/torrent-wait-for-vpn.sh" "$DEPLOY_DIR/templates/"
 grep -Fxq '          create_host_path: false' "$DEPLOY_DIR/templates/compose.torrent-vpn.yml"
 QBITTORRENT_ENABLED=yes
 QBITTORRENT_VPN_ENABLED=yes
@@ -30,6 +31,9 @@ jq -e '
     (.services.qbittorrent.network_mode == "service:torrent-vpn") and
     (.services.qbittorrent.networks == null) and
     (.services.qbittorrent.ports == null) and
+    (.services.qbittorrent.entrypoint == ["/bin/sh", "/opt/den/torrent-wait-for-vpn.sh"]) and
+    (any(.services.qbittorrent.volumes[];
+        .target == "/opt/den/torrent-wait-for-vpn.sh" and .read_only == true)) and
     (any(.services.qbittorrent.volumes[];
         .target == "/etc/resolv.conf" and .read_only == true)) and
     (.services.qbittorrent.depends_on["torrent-vpn"].condition == "service_healthy") and
@@ -45,6 +49,22 @@ jq -e '
         .target == "/gluetun/wireguard/wg0.conf" and .read_only == true
         and .bind.create_host_path != true and .bind.selinux == "z"))
 ' "$TEMP/compose.json" >/dev/null
+(
+    attempts=0
+    ip() {
+        [[ "$*" == '-4 -o addr show dev tun0' ]] || return 1
+        if (( attempts > 0 )); then printf '3: tun0    inet 10.64.1.2/32\n'; fi
+    }
+    curl() { (( attempts >= 2 )); }
+    sleep() { [[ "$1" == 5 ]] || return 1; attempts=$((attempts + 1)); }
+    exec() {
+        [[ "$*" == '/init' && "$attempts" == 2 ]] || return 1
+        printf 'init\n' > "$TEMP/init-called"
+    }
+    export -f ip curl sleep exec
+    source "$ROOT/templates/torrent-wait-for-vpn.sh"
+)
+[[ "$(cat "$TEMP/init-called")" == init ]]
 PYTHONDONTWRITEBYTECODE=1 python3 - "$ROOT" "$TEMP" <<'PY'
 import base64
 import importlib.util

@@ -64,6 +64,9 @@ Repeat the same import command to change providers or rotate keys.
   enabled. qBittorrent shares that network namespace, not DEN's normal network.
   There is no LAN-subnet outbound bypass. The sidecar resolver handles DNS
   through the tunnel instead of using Docker/host DNS; profile DNS is not used.
+- On startup, qBittorrent waits for the tunnel's IPv4 address and VPN health
+  check before starting. If the VPN is unavailable, inspect
+  `sudo den logs torrent-vpn` and `sudo den logs qbittorrent`.
 - IPv6 is deliberately blocked, including when a provider profile contains IPv6.
   Only IPv4 tunnel addresses/routes are imported. Provider port forwarding is
   not configured; do not enable UPnP/NAT-PMP.
