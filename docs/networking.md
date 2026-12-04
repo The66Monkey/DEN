@@ -189,8 +189,10 @@ Use these settings for a new AdGuard installation:
 | --- | --- |
 | Protection / DNS filtering | Enabled |
 | DNS blocklists | AdGuard DNS filter enabled; retain its automatic refresh |
-| Upstream DNS | `https://dns.quad9.net/dns-query` |
-| Bootstrap DNS | `9.9.9.9`, `149.112.112.112` |
+| Upstream DNS | `https://dns.quad9.net/dns-query`, `https://adblock.dns.mullvad.net/dns-query` |
+| Fallback DNS | `94.140.14.14` (AdGuard DNS), `194.242.2.2` (Mullvad) |
+| Bootstrap DNS | `9.9.9.9`, `149.112.112.112`, `94.140.14.14`, `194.242.2.2` |
+| Upstream timeout | `3s` |
 | Query log | Enabled for diagnosing blocked or unfiltered requests |
 | Broad vendor/app lists | No additional lists in the baseline |
 
