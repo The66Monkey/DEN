@@ -85,6 +85,16 @@ DYNU_USERNAME=dynu-user
 DYNU_PASSWORD=dynu-password
 DYNU_API_KEY=dynu-api-key
 write_environment "$DYNU_DEPLOY_DIR"
+DEPLOY_DIR="$DYNU_DEPLOY_DIR" write_routes
+jq -e '
+    all(.http.routers | to_entries[] | select(.key != "home-lan-ip");
+        .value.tls.domains == [{main: "*.home.example.net"}])
+' "$DYNU_DEPLOY_DIR/routes.json" >/dev/null
+DEPLOY_DIR="$DYNU_DEPLOY_DIR" ACME_CHALLENGE=http write_routes
+jq -e '
+    all(.http.routers | to_entries[] | select(.key != "home-lan-ip");
+        .value.tls.domains == null)
+' "$DYNU_DEPLOY_DIR/routes.json" >/dev/null
 cp "$ROOT/templates/compose.yml" "$DYNU_DEPLOY_DIR/compose.yml"
 mkdir -p "$DYNU_DEPLOY_DIR/templates"
 cp "$ROOT/templates/compose.dns-dynu.yml" "$DYNU_DEPLOY_DIR/templates/"
@@ -96,6 +106,8 @@ else
 fi
 jq -e '
     (.services.traefik.command | index("--certificatesresolvers.home.acme.dnschallenge.provider=dynu") != null) and
+    (.services.traefik.command | index("--providers.file.filename=/etc/traefik/routes.yml") != null) and
+    (.services.traefik.command | index("--entrypoints.websecure.address=:443") != null) and
     (all(.services.traefik.command[]; contains("httpchallenge") | not)) and
     (.services.traefik.environment.DYNU_API_KEY_FILE == "/run/secrets/dynu-api-key") and
     (.services.traefik.environment.DYNU_PROPAGATION_TIMEOUT == "600") and
@@ -105,9 +117,15 @@ jq -e '
         (.[0].source | endswith("/private/dynu-api-key")))
 ' "$DYNU_DEPLOY_DIR/dns.json" >/dev/null
 jq -s -e '
+    (.[0].services.traefik.command | map(select(contains("dnschallenge.provider=") | not))) ==
+    (.[1].services.traefik.command | map(select(contains("dnschallenge.provider=") | not)))
+' "$DEPLOY_DIR/dns.json" "$DYNU_DEPLOY_DIR/dns.json" >/dev/null
+jq -s -e '
     (.[0].services.traefik.command | map(select(contains("httpchallenge") | not))) ==
     (.[1].services.traefik.command | map(select(contains("dnschallenge") | not)))
 ' "$DEPLOY_DIR/rendered.json" "$DEPLOY_DIR/dns.json" >/dev/null
+DNS_PROVIDER=desec
+ACME_CHALLENGE=http
 mkdir -p "$DEPLOY_DIR/private"
 cat > "$DEPLOY_DIR/private/compose-custom.yml" <<'EOF'
 services:

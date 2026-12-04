@@ -1,7 +1,9 @@
 # DEN Setup Checklist
 
 Work from top to bottom. Commands run on the server unless marked otherwise.
-DEN requires a backup filesystem separate from the primary drive.
+DEN installs Docker and Docker Compose. It defaults to a backup filesystem
+separate from the primary drive. An explicit single-disk option stores backups
+on the system filesystem.
 
 | Your details | Fill in |
 | --- | --- |
@@ -43,6 +45,8 @@ GPU drivers and hardware acceleration are not installed automatically; see
   If more than one unmounted filesystem exists, set `BACKUP_UUID`
   (`lsblk -o NAME,SIZE,FSTYPE,UUID,MODEL`). An existing `/etc/fstab` entry for
   the mountpoint is used as is.
+- [ ] Alternatively, select system-disk backups during setup. These backups
+  do not survive failure of the system disk.
 
 ## 3. Set Up DNS and the Router
 
@@ -90,13 +94,14 @@ Keep `vpn.DOMAIN` pointed at the public IP in both public and local DNS.
 
   - public DNS zone, certificate email, LAN address and subnet (detected values are offered);
   - backup disk path (mounted for you; confirm the detected drive);
+  - whether to store backups on the system disk instead of a separate disk;
   - media path, or `none` to keep media on the primary disk. Entering the backup
     path here shares that disk and requires explicit confirmation;
   - optional services under advanced settings (DNS certificate validation is
     the guided default);
   - provider credentials after you review the settings. Dynu asks for its
-    username and IP update password, and an API key when DNS certificate
-    validation is selected.
+    username, account or separate IP update password, and an API key when DNS
+    certificate validation is selected.
 
   Editing retains previous answers; enter `none` to clear a media path or TV subnet.
   The DNS check does not verify public DNS or router forwarding.
@@ -118,8 +123,9 @@ sudo bash install.sh /path/to/den.env
 
 In the interactive review, choose `R` to edit the file and reload it. For
 unattended installation, set `BACKUP_UUID` unless the drive is already in
-`/etc/fstab`. For deSEC, set `DESEC_TOKEN_FILE` to a root-owned regular file
-with mode `0600` containing the token. For Dynu, see the credentials-file
+`/etc/fstab` or `ALLOW_SYSTEM_DISK_BACKUP=yes`. For deSEC, set
+`DESEC_TOKEN_FILE` to a root-owned regular file with mode `0600` containing
+the token. For Dynu, see the credentials-file
 format in [DNS provider setup](dns-providers.md#settings-file-installation).
 The unattended path does not prompt for confirmation.
 

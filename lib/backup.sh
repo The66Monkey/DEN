@@ -1,24 +1,50 @@
 #!/usr/bin/env bash
 
+validate_system_backup_path() {
+    local path="$BACKUP_MOUNT"
+    [[ "$(realpath -m "$path")" == "$path" ]] || fail 'System backup path cannot contain symlinks.'
+    if [[ ! -e "$path" ]]; then path="$(dirname "$path")"; fi
+    [[ -d "$path" && "$(stat -c %d "$path")" == "$(stat -c %d /srv)" ]] ||
+        fail 'System backups must be on the same filesystem as /srv.'
+}
+
+backup_filesystem_candidates() {
+    local devices mounted path fstype uuid type
+    devices="$(lsblk -rno PATH,FSTYPE,UUID,TYPE)" || { log 'Could not list backup filesystems.' >&2; return 1; }
+    mounted="$(findmnt -rn -o UUID)" || { log 'Could not list mounted filesystems.' >&2; return 1; }
+    while read -r path fstype uuid type; do
+        [[ "$type" == part || "$type" == disk ]] || continue
+        [[ "$fstype" =~ ^(ext4|xfs|btrfs)$ && -n "$uuid" ]] || continue
+        if grep -Fxq -- "$uuid" <<< "$mounted"; then continue; fi
+        printf '%s %s %s\n' "$path" "$fstype" "$uuid"
+    done <<< "$devices"
+}
+
 # Mounts the existing backup filesystem, adding an fstab entry when needed.
 # Never formats: only an existing ext4/xfs/btrfs filesystem is used.
 prepare_backup_mount() {
-    local path fstype uuid mounted type answer line count=0 chosen=''
+    local path fstype uuid answer line available
     local -a candidates=()
+    if [[ "${ALLOW_SYSTEM_DISK_BACKUP:-no}" == yes ]]; then
+        validate_system_backup_path
+        [[ -d "$BACKUP_MOUNT" ]] || mkdir -m 700 "$BACKUP_MOUNT"
+        validate_system_backup_path
+        return
+    fi
     mountpoint -q "$BACKUP_MOUNT" && return 0
     mkdir -p "$BACKUP_MOUNT"
     if awk -v m="$BACKUP_MOUNT" '$1 !~ /^#/ && $2 == m { found = 1 } END { exit !found }' /etc/fstab; then
         mount "$BACKUP_MOUNT" || { log "Could not mount $BACKUP_MOUNT from /etc/fstab."; return 1; }
         return 0
     fi
-    while read -r path fstype uuid mounted type; do
-        [[ "$type" == part || "$type" == disk ]] || continue
-        [[ "$fstype" =~ ^(ext4|xfs|btrfs)$ && -n "$uuid" && -z "$mounted" ]] || continue
+    available="$(backup_filesystem_candidates)" || return 1
+    while read -r path fstype uuid; do
+        [[ -n "$path" ]] || continue
         if [[ -n "${BACKUP_UUID:-}" ]]; then
             [[ "$uuid" == "$BACKUP_UUID" ]] || continue
         fi
         candidates+=("$path $fstype $uuid")
-    done < <(lsblk -rno PATH,FSTYPE,UUID,MOUNTPOINTS,TYPE)
+    done <<< "$available"
     if (( ${#candidates[@]} != 1 )); then
         for line in "${candidates[@]}"; do printf '  %s\n' "$line" >&2; done
         log "Found ${#candidates[@]} unmounted candidate filesystems for $BACKUP_MOUNT. Set BACKUP_UUID to the backup filesystem UUID (lsblk -o NAME,SIZE,FSTYPE,UUID,MODEL)."
@@ -42,8 +68,13 @@ prepare_backup_mount() {
 ensure_backup_mount() {
     local data_filesystem="$DATA_DIR"
     [[ -d "$data_filesystem" ]] || data_filesystem="$(dirname "$DATA_DIR")"
-    mountpoint -q "$BACKUP_MOUNT" || fail "Backup disk is not mounted: $BACKUP_MOUNT"
-    [[ "$(stat -c %d "$BACKUP_MOUNT")" != "$(stat -c %d "$data_filesystem")" ]] || fail 'Backups must be on a separate filesystem.'
+    if [[ "${ALLOW_SYSTEM_DISK_BACKUP:-no}" == yes ]]; then
+        [[ -d "$BACKUP_MOUNT" ]] || fail "System backup directory is missing: $BACKUP_MOUNT"
+        validate_system_backup_path
+    else
+        mountpoint -q "$BACKUP_MOUNT" || fail "Backup disk is not mounted: $BACKUP_MOUNT"
+        [[ "$(stat -c %d "$BACKUP_MOUNT")" != "$(stat -c %d "$data_filesystem")" ]] || fail 'Backups must be on a separate filesystem.'
+    fi
     [[ -w "$BACKUP_MOUNT" ]] || fail 'Backup disk is not writable.'
     if [[ -n "${MEDIA_MOUNT:-}" ]]; then
         check_media_disk

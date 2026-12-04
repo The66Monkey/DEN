@@ -146,25 +146,30 @@ source "$ROOT/lib/setup.sh"
 check_host() {
     printf 'HOST-CHECK:%s:%s\\n' "$DOMAIN" "$BACKUP_MOUNT"
     [[ "$BACKUP_MOUNT" != /mnt/bad ]] || fail 'Mount your separate backup disk first.'
+    [[ "${1:-}" == prepare-backup ]] || fail 'Backup preparation was not requested.'
+    prepare_backup_mount
 }
 prepare_backup_mount() { printf 'BACKUP-PREPARE\\n'; }
 ensure_backup_mount() { printf 'BACKUP-CHECK\\n'; }
+mountpoint() { return 1; }
+backup_filesystem_candidates() { :; }
 ip() { printf '2: eth0 inet 192.168.1.10/24 scope global eth0\\n'; }
 getent() { return 1; }
 guided_installation
 printf 'ACCEPTED:%s:%s:%s:%s:%s:%s:%s\\n' "$DNS_PROVIDER" "$DOMAIN" "$BACKUP_MOUNT" "$MEDIA_MOUNT" "$ALLOW_SHARED_MEDIA_BACKUP" "$FLUXER_ENABLED" "$SERVER_HOSTNAME"
 '''
     def fields(provider=b"desec\n", include_provider=True, domain=b"example.net\n",
-               backup=b"\n", media=b"\n", advanced=b"\n", hostname=b"\n"):
+               backup=b"\n", system_backup=b"\n", media=b"\n", advanced=b"\n", hostname=b"\n"):
         result = []
         if include_provider:
-            result.append(("DNS provider (desec or dynu)", provider, None))
+            result.append(("DNS provider (1=desec, 2=dynu, or name)", provider, None))
         result += [
             ("Public DNS zone (e.g. example.net or yourname.dynu.com)", domain, None),
             ("Certificate email", b"admin@example.net\n", None),
             ("Server LAN IPv4 address", b"192.168.1.10\n", None),
             ("Trusted LAN subnet", b"192.168.1.0/24\n", None),
-            ("Mounted backup disk path", backup, None),
+            ("Backup directory", backup, None),
+            ("Store backups on the system disk", system_backup, None),
             ("Mounted media disk path", media, None),
             ("Server hostname (one label)", hostname, None),
             ("Configure optional services and advanced settings", advanced, None),
@@ -182,7 +187,11 @@ printf 'ACCEPTED:%s:%s:%s:%s:%s:%s:%s\\n' "$DNS_PROVIDER" "$DOMAIN" "$BACKUP_MOU
     assert "Mount your separate backup disk first" in output
     assert "HOST-CHECK:changed.example.net:/mnt/den-backup" in output
     assert "Detected one private IPv4 address and subnet" in output
+    assert "Don't Panic! You can review and change your choices before installation." in output
+    assert "(Enter to accept)" in output
+    assert "No available separate backup filesystem was detected." in output
     assert "BACKUP-CHECK" in output
+    assert "BACKUP-PREPARE" in output
     assert "ACCEPTED:desec:changed.example.net:/mnt/den-backup::no:no:FedoraDEN" in output
     assert "did not resolve" in output and "have not been tested" in output
 
@@ -199,7 +208,7 @@ printf 'ACCEPTED:%s:%s:%s:%s:%s:%s:%s\\n' "$DNS_PROVIDER" "$DOMAIN" "$BACKUP_MOU
     assert output.count("HOST-CHECK:") == 1
 
     shared = fields(media=b"/mnt/den-backup\n", advanced=b"yes\n")
-    shared[7:7] = [
+    shared[8:8] = [
         ("Place Jellyfin and Immich caches", b"yes\n", None),
         ("Allow media and backups on the same filesystem", b"yes\n", None),
     ]
@@ -218,12 +227,33 @@ printf 'ACCEPTED:%s:%s:%s:%s:%s:%s:%s\\n' "$DNS_PROVIDER" "$DOMAIN" "$BACKUP_MOU
     assert "ACCEPTED:desec:example.net:/mnt/den-backup:/mnt/den-backup:yes:yes:FedoraDEN" in output
     assert "PUBLIC chat/calls" in output and "Public Fluxer also requires" in output
 
+    status, output = interactive(settings, fields(system_backup=b"yes\n") + [
+        ("Accept and install (A), edit settings (E), or cancel (C):", b"A\n", None),
+    ], command=guided_command)
+    assert status == 0, output
+    assert "Backups are on the system filesystem and will not survive its failure." in output
+    available_command = guided_command.replace(
+        "backup_filesystem_candidates() { :; }",
+        "backup_filesystem_candidates() { printf '/dev/vdb1 ext4 test-uuid\\\\n'; }",
+    )
+    status, output = interactive(settings, fields() + [
+        ("Accept and install (A), edit settings (E), or cancel (C):", b"A\n", None),
+    ], command=available_command)
+    assert status == 0, output
+    assert "No available separate backup filesystem was detected." not in output
+
     dynu = fields(provider=b"dynu\n", domain=b"myname.dynu.com\n")
     status, output = interactive(settings, dynu + [
         ("Accept and install (A), edit settings (E), or cancel (C):", b"A\n", None),
     ], command=guided_command)
     assert status == 0, output
     assert "ACCEPTED:dynu:myname.dynu.com:/mnt/den-backup::no:no:FedoraDEN" in output
+    for selection, provider in [(b"1\n", "desec"), (b"2\n", "dynu")]:
+        status, output = interactive(settings, fields(provider=selection) + [
+            ("Accept and install (A), edit settings (E), or cancel (C):", b"A\n", None),
+        ], command=guided_command)
+        assert status == 0, output
+        assert f"ACCEPTED:{provider}:example.net:" in output
 
     torrent = fields(advanced=b"yes\n") + [
         ("Enable KeePass vault", b"\n", None),
@@ -246,7 +276,7 @@ printf 'ACCEPTED:%s:%s:%s:%s:%s:%s:%s\\n' "$DNS_PROVIDER" "$DOMAIN" "$BACKUP_MOU
     assert status == 0 and "ACCEPTED:" not in output
 
     status, output = interactive(settings, [
-        ("DNS provider (desec or dynu)", b"desec\n", None),
+        ("DNS provider (1=desec, 2=dynu, or name)", b"desec\n", None),
         ("Public DNS zone (e.g. example.net or yourname.dynu.com)", b"\x04", None),
     ], command=guided_command)
     assert status != 0 and "ACCEPTED:" not in output

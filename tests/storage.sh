@@ -6,10 +6,31 @@ source "$ROOT/lib/deploy.sh"
 source "$ROOT/lib/backup.sh"
 TEMP="$(mktemp -d)"
 trap 'rm -rf "$TEMP"' EXIT
+(
+    lsblk() {
+        printf '%s\n' '/dev/vda   disk' '/dev/vda1 xfs system-uuid part' \
+            '/dev/vdb1 ext4 backup-uuid part' '/dev/vdc1 btrfs mounted-uuid part'
+    }
+    findmnt() { printf '%s\n' system-uuid mounted-uuid; }
+    [[ "$(backup_filesystem_candidates)" == '/dev/vdb1 ext4 backup-uuid' ]] ||
+        fail 'Backup candidates did not distinguish mounted and available filesystems.'
+    lsblk() { return 1; }
+    if backup_filesystem_candidates 2>/dev/null; then fail 'Backup candidate scan ignored lsblk failure.'; fi
+)
 DATA_DIR="$TEMP/data"
 MEDIA_MOUNT="$TEMP/disk"
 BACKUP_MOUNT="$TEMP/backup"
 mkdir -p "$DATA_DIR" "$MEDIA_MOUNT/den/media" "$MEDIA_MOUNT/den/downloads" "$BACKUP_MOUNT"
+mkdir -p "$TEMP/units"
+ln -s /dev/null "$TEMP/units/den-update.timer"
+install_systemd_units "$ROOT/templates/systemd" "$TEMP/units"
+[[ -L "$TEMP/units/den-update.timer" && "$(readlink "$TEMP/units/den-update.timer")" == /dev/null ]] ||
+    fail 'Installing systemd units replaced the masked update timer.'
+[[ -f "$TEMP/units/den.service" ]] || fail 'Installing systemd units skipped DEN service.'
+rm "$TEMP/units/den-update.timer"
+install_systemd_units "$ROOT/templates/systemd" "$TEMP/units"
+[[ -f "$TEMP/units/den-update.timer" && ! -L "$TEMP/units/den-update.timer" ]] ||
+    fail 'Installing systemd units skipped the unmasked update timer.'
 ln -s "$MEDIA_MOUNT/den/media" "$DATA_DIR/media"
 ln -s "$MEDIA_MOUNT/den/downloads" "$DATA_DIR/downloads"
 MISSING=
@@ -53,6 +74,19 @@ if (check_media_disk) 2>/dev/null; then fail 'Shared-storage consent allowed the
 WRONG_FILESYSTEM=false
 ALLOW_SHARED_MEDIA_BACKUP=no
 BACKUP_MOUNT="$SAVED_BACKUP_MOUNT"
+if (ensure_backup_mount) 2>/dev/null; then fail 'Accepted system filesystem backups without explicit consent.'; fi
+ALLOW_SYSTEM_DISK_BACKUP=yes
+ensure_backup_mount
+mv "$BACKUP_MOUNT" "$TEMP/backup-saved"
+if (ensure_backup_mount) 2>/dev/null; then fail 'Accepted a missing system backup directory.'; fi
+prepare_backup_mount
+ensure_backup_mount
+rmdir "$BACKUP_MOUNT"
+ln -s "$TEMP/backup-saved" "$BACKUP_MOUNT"
+if (ensure_backup_mount) 2>/dev/null; then fail 'Accepted a symlinked system backup directory.'; fi
+rm "$BACKUP_MOUNT"
+mv "$TEMP/backup-saved" "$BACKUP_MOUNT"
+ALLOW_SYSTEM_DISK_BACKUP=no
 mv "$MEDIA_MOUNT/den/media" "$MEDIA_MOUNT/den/other"
 mkdir "$MEDIA_MOUNT/den/media"
 rm "$DATA_DIR/media"

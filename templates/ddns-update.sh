@@ -102,9 +102,9 @@ if [[ "$DNS_PROVIDER" == desec ]]; then
 else
     printf 'DEN DDNS: updating Dynu hostname %s to %s.\n' "$DOMAIN" "$current_ip"
     response="$(
-        printf 'user = "%s"\nbasic = true\nurl = "https://api.dynu.com/nic/update?hostname=%s&myip=%s"\n' \
+        printf 'user = "%s"\nurl = "https://api.dynu.com/nic/update?hostname=%s&myip=%s"\n' \
             "$(curl_config_escape "$DYNU_USERNAME:$DYNU_PASSWORD")" "$DOMAIN" "$current_ip" |
-            curl -fsS --max-time 30 --config -
+            curl -fsS --basic --max-time 30 --config -
     )" || {
         printf 'DEN DDNS: Dynu update request failed; the timer will retry.\n' >&2
         exit 1

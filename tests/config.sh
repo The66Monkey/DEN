@@ -69,6 +69,8 @@ for invalid in 'LAN_IP=192.168.1.999' 'LAN_IP=192.168.2.10' 'LAN_IP=192.168.1.0'
 done
 if (DNS_PROVIDER=invalid; validate_settings) 2>/dev/null; then fail 'Accepted an invalid DNS provider.'; fi
 if (ALLOW_SHARED_MEDIA_BACKUP=maybe; validate_settings) 2>/dev/null; then fail 'Accepted an invalid shared-storage flag.'; fi
+if (ALLOW_SYSTEM_DISK_BACKUP=maybe; validate_settings) 2>/dev/null; then fail 'Accepted an invalid system-backup flag.'; fi
+if (ALLOW_SYSTEM_DISK_BACKUP=yes; BACKUP_UUID=12345678; validate_settings) 2>/dev/null; then fail 'Accepted a backup UUID with system backups.'; fi
 if (SECONDARY_CACHE_ENABLED=maybe; validate_settings) 2>/dev/null; then fail 'Accepted an invalid secondary-cache flag.'; fi
 if (NAVIDROME_ENABLED=maybe; validate_settings) 2>/dev/null; then fail 'Accepted an invalid music flag.'; fi
 NAVIDROME_ENABLED=yes
@@ -86,8 +88,13 @@ DESEC_TOKEN=abcdefghijklmnopqrstuvwxyz12
 write_environment "$TEMP/shared-deployment"
 read_settings "$TEMP/shared-deployment/.env"
 [[ "$ALLOW_SHARED_MEDIA_BACKUP" == yes ]]
+ALLOW_SYSTEM_DISK_BACKUP=yes
+write_environment "$TEMP/system-backup-deployment"
+read_settings "$TEMP/system-backup-deployment/.env"
+[[ "$ALLOW_SYSTEM_DISK_BACKUP" == yes ]]
 printf 'DOMAIN=home.example.net\nEMAIL=you@example.net\nLAN_IP=192.168.1.10\nLAN_CIDR=192.168.1.0/24\nBACKUP_MOUNT=/mnt/den-backup\nKEEPASS_ENABLED=yes\nFLUXER_ENABLED=yes\nQBITTORRENT_ENABLED=yes\n' > "$TEMP/keepass.env"
 read_settings "$TEMP/keepass.env"
+[[ "$ALLOW_SYSTEM_DISK_BACKUP" == no ]]
 [[ -z "$MEDIA_MOUNT" ]]
 [[ "$SECONDARY_CACHE_ENABLED" == no ]]
 [[ "$ALLOW_SHARED_MEDIA_BACKUP" == no ]]

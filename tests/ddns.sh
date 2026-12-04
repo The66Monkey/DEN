@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+REAL_CURL="$(command -v curl)"
 TEMP="$(mktemp -d)"
 trap 'rm -rf "$TEMP"' EXIT
 mkdir -p "$TEMP/bin" "$TEMP/state"
@@ -69,6 +70,8 @@ export DDNS_TEST_IP=198.51.100.11
 output="$(bash "$ROOT/templates/ddns-update.sh" "$STATE_FILE")"
 grep -Fq 'https://api.dynu.com/nic/update?hostname=myname.dynu.com&myip=198.51.100.11' "$DDNS_CURL_CONFIG"
 grep -Fxq 'user = "dynu-user:update password"' "$DDNS_CURL_CONFIG"
+grep -Fq -- '--basic' "$DDNS_REQUEST_LOG"
+"$REAL_CURL" --disable --config "$DDNS_CURL_CONFIG" --help >/dev/null
 grep -Fxq 'DEN DDNS: dynu DNS records updated.' <<< "$output"
 [[ "$(head -1 "$STATE_FILE")" == "$DDNS_TEST_IP" ]]
 

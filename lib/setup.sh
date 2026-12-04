@@ -4,7 +4,7 @@ setup_input() {
     local key="$1" label="$2" default="$3" input_value
     while true; do
         if [[ -n "$default" ]]; then
-            read -r -p "$label [$default]: " input_value || fail 'Could not read setup input; installation stopped.'
+            read -r -p "$label [$default] (Enter to accept): " input_value || fail 'Could not read setup input; installation stopped.'
         else
             read -r -p "$label: " input_value || fail 'Could not read setup input; installation stopped.'
         fi
@@ -80,6 +80,21 @@ setup_suggest_network() {
     fi
 }
 
+setup_backup_hint() {
+    local available
+    if mountpoint -q "$BACKUP_MOUNT" ||
+       awk -v m="$BACKUP_MOUNT" '$1 !~ /^#/ && $2 == m { found = 1 } END { exit !found }' /etc/fstab; then
+        return 0
+    fi
+    if ! available="$(backup_filesystem_candidates)"; then
+        log 'Could not check for a separate backup filesystem.'
+        return
+    fi
+    if [[ -z "$available" ]]; then
+        printf 'No available separate backup filesystem was detected. Choose yes below to use the system disk.\n'
+    fi
+}
+
 guided_installation() {
     local answer media advanced=no
     [[ -t 0 && -t 1 ]] || fail 'Guided setup requires an interactive terminal; supply a settings file for unattended installation.'
@@ -92,13 +107,16 @@ guided_installation() {
     ACME_CHALLENGE=dns
     SERVER_HOSTNAME=FedoraDEN
     setup_section 'DEN guided setup'
-    printf 'Prepare Fedora, connect the backup disk (mounted for you), and prepare your DNS provider and router; see docs/installation.md.\n'
+    printf "Don't Panic! You can review and change your choices before installation.\n"
+    printf 'Prepare Fedora and your DNS provider and router; see docs/installation.md.\n'
     printf 'Press Enter to keep a shown value. No disks will be formatted.\n'
     while true; do
-        setup_input DNS_PROVIDER 'DNS provider (desec or dynu)' "$DNS_PROVIDER"
+        setup_input DNS_PROVIDER 'DNS provider (1=desec, 2=dynu, or name)' "$DNS_PROVIDER"
         case "$DNS_PROVIDER" in
+            1) DNS_PROVIDER=desec; break ;;
+            2) DNS_PROVIDER=dynu; break ;;
             desec|dynu) break ;;
-            *) log 'Choose desec or dynu.' ;;
+            *) log 'Choose 1 (desec) or 2 (dynu).';;
         esac
     done
     setup_suggest_network
@@ -107,7 +125,9 @@ guided_installation() {
         setup_input EMAIL 'Certificate email' "$EMAIL"
         setup_input LAN_IP 'Server LAN IPv4 address' "$LAN_IP"
         setup_input LAN_CIDR 'Trusted LAN subnet (e.g. 192.168.1.0/24)' "$LAN_CIDR"
-        setup_input BACKUP_MOUNT 'Mounted backup disk path' "$BACKUP_MOUNT"
+        setup_input BACKUP_MOUNT 'Backup directory' "$BACKUP_MOUNT"
+        setup_backup_hint
+        setup_yes_no ALLOW_SYSTEM_DISK_BACKUP 'Store backups on the system disk' "$ALLOW_SYSTEM_DISK_BACKUP"
         setup_input media 'Mounted media disk path, or none for the system disk' "${MEDIA_MOUNT:-none}"
         if [[ "$media" == none ]]; then MEDIA_MOUNT=; else MEDIA_MOUNT="$media"; fi
         if [[ -n "$MEDIA_MOUNT" ]]; then
@@ -147,7 +167,7 @@ guided_installation() {
             log 'Invalid hostname. Use 1-63 letters, digits or hyphens, without a leading or trailing hyphen.'
             continue
         fi
-        if ! (require_tv_infrastructure && check_host && prepare_backup_mount && ensure_backup_mount); then
+        if ! (require_tv_infrastructure && check_host prepare-backup && ensure_backup_mount); then
             printf 'Host check failed. Correct the problem before continuing; see docs/installation.md.\n'
             setup_yes_no answer 'Review settings and retry' yes
             [[ "$answer" == yes ]] || { log 'Installation cancelled before installing packages or services.'; exit 0; }

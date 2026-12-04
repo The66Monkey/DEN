@@ -218,7 +218,7 @@ write_routes() {
     merged="$(mktemp)" || { rm -f "$candidate"; return 1; }
     if [[ "${QBITTORRENT_VPN_ENABLED:-no}" == yes ]]; then torrent_host=torrent-vpn; fi
     if [[ -f "$DEPLOY_DIR/private/external-edge" && -f "$DEPLOY_DIR/private/infrastructure/compose.yml" ]]; then dns_admin=yes; fi
-    jq -n --arg domain "$DOMAIN" --arg ip "$LAN_IP" --arg lan "$LAN_CIDR" --arg tv "${TV_CIDR:-}" --arg cockpit "${COCKPIT_ENABLED:-yes}" --arg fluxer "${FLUXER_ENABLED:-no}" --arg torrents "${QBITTORRENT_ENABLED:-no}" --arg dns_admin "$dns_admin" --arg qbit "http://$torrent_host:$QBITTORRENT_WEBUI_PORT" --arg chat "http://172.30.44.1:$FLUXER_PROXY_PORT" '
+    jq -n --arg domain "$DOMAIN" --arg ip "$LAN_IP" --arg lan "$LAN_CIDR" --arg tv "${TV_CIDR:-}" --arg cockpit "${COCKPIT_ENABLED:-yes}" --arg fluxer "${FLUXER_ENABLED:-no}" --arg torrents "${QBITTORRENT_ENABLED:-no}" --arg dns_admin "$dns_admin" --arg provider "${DNS_PROVIDER:-desec}" --arg challenge "${ACME_CHALLENGE:-http}" --arg qbit "http://$torrent_host:$QBITTORRENT_WEBUI_PORT" --arg chat "http://172.30.44.1:$FLUXER_PROXY_PORT" '
         {http: {
             middlewares: ({
                 private: {ipAllowList: {sourceRange: [$lan, "10.44.0.0/24"]}},
@@ -236,7 +236,8 @@ write_routes() {
                 .[$name] = {rule: ("Host(`" + (if $name == "chat" then "chat." else $name + "." end) + $domain + "`)") ,
                     entryPoints: ["websecure"], service: $name,
                     middlewares: ((if $name == "chat" then ["headers"] elif $name == "media" and $tv != "" then ["media-private", "headers"] else ["private", "headers"] end) + (if $name == "files" then ["dav"] else [] end)),
-                    tls: {certResolver: "home"}}) + {
+                    tls: ({certResolver: "home"} + (if $provider == "dynu" and ($challenge == "dns" or $challenge == "dns-desec") then
+                        {domains: [{main: ("*." + $domain)}]} else {} end))}) + {
                 "home-lan-ip": {
                     rule: ("Host(`" + $ip + "`)"), entryPoints: ["websecure"],
                     service: "home", middlewares: ["private", "headers"], tls: {}
@@ -355,10 +356,17 @@ check_host() {
         if ss -H -ltn '( sport = :7881 )' | grep -q .; then fail 'Fluxer TCP 7881 is already in use.'; fi
         if ss -H -lun '( sport = :7882 )' | grep -q .; then fail 'Fluxer UDP 7882 is already in use.'; fi
     fi
-    mountpoint -q "$BACKUP_MOUNT" || fail 'Mount your separate backup disk first.'
-    [[ "$(stat -c %d "$BACKUP_MOUNT")" != "$(stat -c %d /srv)" ]] || fail 'Backup disk must be a different filesystem from /srv.'
     [[ ! -e "$DEPLOY_DIR/.env" ]] || fail 'DEN is already configured.'
     [[ ! -d "$DATA_DIR" || -z "$(find "$DATA_DIR" -mindepth 1 -print -quit)" ]] || fail '/srv/den is not empty; use recovery instead.'
+    if [[ "${1:-}" == prepare-backup ]]; then
+        prepare_backup_mount || fail 'Backup storage is not available.'
+    fi
+    if [[ "${ALLOW_SYSTEM_DISK_BACKUP:-no}" == yes ]]; then
+        validate_system_backup_path
+    else
+        mountpoint -q "$BACKUP_MOUNT" || fail 'Mount your separate backup disk first.'
+        [[ "$(stat -c %d "$BACKUP_MOUNT")" != "$(stat -c %d /srv)" ]] || fail 'Backup disk must be a different filesystem from /srv.'
+    fi
     check_media_disk
     if [[ -n "${MEDIA_MOUNT:-}" ]]; then
         while IFS= read -r flag; do
@@ -438,6 +446,17 @@ EOF
     fi
 }
 
+install_systemd_units() {
+    local source="$1" destination="$2" unit
+    for unit in "$source"/*; do
+        if [[ "${unit##*/}" == den-update.timer && -L "$destination/den-update.timer" &&
+              "$(readlink "$destination/den-update.timer")" == /dev/null ]]; then
+            continue
+        fi
+        install -m 644 "$unit" "$destination/" || return 1
+    done
+}
+
 install_host_config() {
     install -d -m 700 /etc/wireguard
     install -m 600 "$DEPLOY_DIR/private/wg0.conf" /etc/wireguard/wg0.conf
@@ -445,7 +464,7 @@ install_host_config() {
     printf 'net.ipv4.ip_forward=1\n' > /etc/sysctl.d/90-den.conf
     sysctl -p /etc/sysctl.d/90-den.conf
     configure_fedora_host
-    install -m 644 "$DEPLOY_DIR/templates/systemd/"* /etc/systemd/system/
+    install_systemd_units "$DEPLOY_DIR/templates/systemd" /etc/systemd/system || return 1
     systemctl daemon-reload
     systemctl enable --now wg-quick@wg0 den-dns
     systemctl enable den.service

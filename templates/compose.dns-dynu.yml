@@ -1,6 +1,13 @@
 services:
   traefik:
     command:
+      - --providers.file.filename=/etc/traefik/routes.yml
+      - --providers.file.watch=true
+      - --entrypoints.web.address=:80
+      - --entrypoints.web.http.redirections.entrypoint.to=websecure
+      - --entrypoints.web.http.redirections.entrypoint.scheme=https
+      - --entrypoints.websecure.address=:443
+      - --entrypoints.websecure.transport.respondingtimeouts.readtimeout=600s
       - --certificatesresolvers.home.acme.email=${EMAIL:?required}
       - --certificatesresolvers.home.acme.storage=/certificates/acme.json
       - --certificatesresolvers.home.acme.dnschallenge.provider=dynu

@@ -22,8 +22,10 @@ sudo den snapshots          # list saved snapshots
 sudo den backup             # optional backup now
 ```
 
-Snapshots are stored at `BACKUP_MOUNT/den-restic`. The disk must be mounted.
-It can [share the media HDD](qbittorrent.md#sharing-the-media-and-backup-hdd).
+Snapshots are stored at `BACKUP_MOUNT/den-restic`. The separate backup disk
+must be mounted. With `ALLOW_SYSTEM_DISK_BACKUP=yes`, the directory is on the
+system filesystem; these snapshots do not survive failure of that disk. A
+separate backup disk can [share the media HDD](qbittorrent.md#sharing-the-media-and-backup-hdd).
 
 When space runs low:
 

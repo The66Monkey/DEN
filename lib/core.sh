@@ -19,13 +19,14 @@ read_settings() {
     local file="$1" line key value
     local -A seen=()
     [[ -f "$file" ]] || fail "Config not found: $file"
-    unset DOMAIN EMAIL LAN_IP LAN_CIDR DNS_PROVIDER MEDIA_MOUNT BACKUP_MOUNT BACKUP_UUID ALLOW_SHARED_MEDIA_BACKUP KEEPASS_ENABLED FLUXER_ENABLED QBITTORRENT_ENABLED QBITTORRENT_VPN_ENABLED NAVIDROME_ENABLED UPDATE_REPOSITORY ACME_CHALLENGE DB_PASSWORD NEXTCLOUD_ADMIN_PASSWORD RESTIC_PASSWORD
+    unset DOMAIN EMAIL LAN_IP LAN_CIDR DNS_PROVIDER MEDIA_MOUNT BACKUP_MOUNT BACKUP_UUID ALLOW_SYSTEM_DISK_BACKUP ALLOW_SHARED_MEDIA_BACKUP KEEPASS_ENABLED FLUXER_ENABLED QBITTORRENT_ENABLED QBITTORRENT_VPN_ENABLED NAVIDROME_ENABLED UPDATE_REPOSITORY ACME_CHALLENGE DB_PASSWORD NEXTCLOUD_ADMIN_PASSWORD RESTIC_PASSWORD
     MEDIA_MOUNT=
     DNS_PROVIDER=desec
     SECONDARY_CACHE_ENABLED=no
     TV_CIDR=
     COCKPIT_ENABLED=yes
     ALLOW_SHARED_MEDIA_BACKUP=no
+    ALLOW_SYSTEM_DISK_BACKUP=no
     ACME_CHALLENGE=http
     KEEPASS_ENABLED=no
     FLUXER_ENABLED=no
@@ -37,7 +38,7 @@ read_settings() {
         [[ "$line" == *=* ]] || fail 'Use unquoted KEY=value lines in config.'
         key="${line%%=*}"; value="${line#*=}"
         case "$key" in
-            DOMAIN|EMAIL|LAN_IP|LAN_CIDR|DNS_PROVIDER|TV_CIDR|COCKPIT_ENABLED|MEDIA_MOUNT|SECONDARY_CACHE_ENABLED|BACKUP_MOUNT|BACKUP_UUID|ALLOW_SHARED_MEDIA_BACKUP|KEEPASS_ENABLED|FLUXER_ENABLED|QBITTORRENT_ENABLED|QBITTORRENT_VPN_ENABLED|NAVIDROME_ENABLED|UPDATE_REPOSITORY|ACME_CHALLENGE|DB_PASSWORD|NEXTCLOUD_ADMIN_PASSWORD|RESTIC_PASSWORD) ;;
+            DOMAIN|EMAIL|LAN_IP|LAN_CIDR|DNS_PROVIDER|TV_CIDR|COCKPIT_ENABLED|MEDIA_MOUNT|SECONDARY_CACHE_ENABLED|BACKUP_MOUNT|BACKUP_UUID|ALLOW_SYSTEM_DISK_BACKUP|ALLOW_SHARED_MEDIA_BACKUP|KEEPASS_ENABLED|FLUXER_ENABLED|QBITTORRENT_ENABLED|QBITTORRENT_VPN_ENABLED|NAVIDROME_ENABLED|UPDATE_REPOSITORY|ACME_CHALLENGE|DB_PASSWORD|NEXTCLOUD_ADMIN_PASSWORD|RESTIC_PASSWORD) ;;
             AI_*|AUDIOBOOKS_*|NVIDIA_POWER_LIMIT_W|NVIDIA_GPU_ID) fail 'AI, audiobook and power settings moved to DEN-plus; follow its migration guide before updating core DEN.' ;;
             *) fail "Unknown config key: $key" ;;
         esac
@@ -89,7 +90,7 @@ request_dns_credentials() {
             else
                 [[ -t 0 ]] || fail 'Dynu username and IP update password are required; set DYNU_DDNS_CREDENTIALS_FILE for non-interactive installation.'
                 read -r -p 'Dynu username: ' username || fail 'Could not read the Dynu username.'
-                read -r -s -p 'Dynu IP update password: ' password || fail 'Could not read the Dynu IP update password.'
+                read -r -s -p 'Dynu password (account password or separate IP update password): ' password || fail 'Could not read the Dynu IP update password.'
                 printf '\n' >&2
             fi
             validate_dynu_credential "$username" || fail 'Enter a valid Dynu username.'
@@ -152,7 +153,10 @@ review_installation() {
     printf '\nNetwork\n  DNS provider: %s\n  Server LAN address: %s\n  Trusted LAN subnet: %s\n  Certificates: %s\n' \
         "${DNS_PROVIDER:-desec}" "$LAN_IP" "$LAN_CIDR" "$ACME_CHALLENGE"
     printf '  Home: https://home.%s\n  Web: TCP 80/443\n  Home VPN: UDP %s\n' "$DOMAIN" "$WIREGUARD_PORT"
-    printf '\nStorage\n  Application data: /srv/den\n  Media disk: %s\n  Backup disk: %s\n' "${MEDIA_MOUNT:-none (media stays on the system disk)}" "$BACKUP_MOUNT"
+    printf '\nStorage\n  Application data: /srv/den\n  Media disk: %s\n  Backup location: %s\n' "${MEDIA_MOUNT:-none (media stays on the system disk)}" "$BACKUP_MOUNT"
+    if [[ "${ALLOW_SYSTEM_DISK_BACKUP:-no}" == yes ]]; then
+        printf '  Backups are on the system filesystem and will not survive its failure.\n'
+    fi
     if [[ -n "${MEDIA_MOUNT:-}" && "${SECONDARY_CACHE_ENABLED:-no}" == yes ]]; then
         printf '  Secondary disk: Jellyfin/Immich caches and DEN+ AI models/caches.\n'
     fi
@@ -175,7 +179,11 @@ review_installation() {
         fi
     fi
     printf '\nAll web apps stay LAN/VPN-only except enabled Fluxer.\n'
-    printf 'Weekly automatic updates: Fedora, DEN and enabled Fluxer; a reboot may occur.\n'
+    if [[ -L /etc/systemd/system/den-update.timer && "$(readlink /etc/systemd/system/den-update.timer)" == /dev/null ]]; then
+        printf 'Weekly automatic updates: masked.\n'
+    else
+        printf 'Weekly automatic updates: Fedora, DEN and enabled Fluxer; a reboot may occur.\n'
+    fi
     printf 'Update source: %s\n' "$UPDATE_REPOSITORY"
 }
 
@@ -185,7 +193,7 @@ prepare_installation() {
         setup_section 'DEN setup - settings and host checks'
         read_settings "$settings_file"
         require_tv_infrastructure
-        check_host
+        check_host prepare-backup
         request_server_hostname
         review_installation
         if [[ ! -t 0 ]]; then
@@ -288,6 +296,8 @@ validate_settings() {
     [[ "${QBITTORRENT_VPN_ENABLED:-no}" == yes || "${QBITTORRENT_VPN_ENABLED:-no}" == no ]] || fail 'QBITTORRENT_VPN_ENABLED must be yes or no.'
     [[ "${QBITTORRENT_VPN_ENABLED:-no}" != yes || "$QBITTORRENT_ENABLED" == yes ]] || fail 'Enable qBittorrent before its outbound VPN.'
     [[ "${ALLOW_SHARED_MEDIA_BACKUP:-no}" == yes || "${ALLOW_SHARED_MEDIA_BACKUP:-no}" == no ]] || fail 'ALLOW_SHARED_MEDIA_BACKUP must be yes or no.'
+    [[ "${ALLOW_SYSTEM_DISK_BACKUP:-no}" == yes || "${ALLOW_SYSTEM_DISK_BACKUP:-no}" == no ]] || fail 'ALLOW_SYSTEM_DISK_BACKUP must be yes or no.'
+    [[ "${ALLOW_SYSTEM_DISK_BACKUP:-no}" != yes || -z "${BACKUP_UUID:-}" ]] || fail 'BACKUP_UUID cannot be used with system-disk backups.'
     [[ "${SECONDARY_CACHE_ENABLED:-no}" == yes || "${SECONDARY_CACHE_ENABLED:-no}" == no ]] || fail 'SECONDARY_CACHE_ENABLED must be yes or no.'
     [[ "${ACME_CHALLENGE:-http}" == http || "${ACME_CHALLENGE:-http}" == dns ||
        "${ACME_CHALLENGE:-http}" == dns-desec ]] || fail 'ACME_CHALLENGE must be http or dns.'
@@ -348,10 +358,11 @@ write_environment() {
     NEXTCLOUD_ADMIN_PASSWORD="$(openssl rand -hex 24)"
     RESTIC_PASSWORD="$(openssl rand -hex 24)"
     ALLOW_SHARED_MEDIA_BACKUP="${ALLOW_SHARED_MEDIA_BACKUP:-no}"
+    ALLOW_SYSTEM_DISK_BACKUP="${ALLOW_SYSTEM_DISK_BACKUP:-no}"
     TV_CIDR="${TV_CIDR:-}"
     COCKPIT_ENABLED="${COCKPIT_ENABLED:-yes}"
     SECONDARY_CACHE_ENABLED="${SECONDARY_CACHE_ENABLED:-no}"
-    for key in DOMAIN EMAIL LAN_IP LAN_CIDR DNS_PROVIDER TV_CIDR COCKPIT_ENABLED MEDIA_MOUNT SECONDARY_CACHE_ENABLED BACKUP_MOUNT ALLOW_SHARED_MEDIA_BACKUP KEEPASS_ENABLED FLUXER_ENABLED QBITTORRENT_ENABLED QBITTORRENT_VPN_ENABLED UPDATE_REPOSITORY ACME_CHALLENGE; do
+    for key in DOMAIN EMAIL LAN_IP LAN_CIDR DNS_PROVIDER TV_CIDR COCKPIT_ENABLED MEDIA_MOUNT SECONDARY_CACHE_ENABLED BACKUP_MOUNT ALLOW_SYSTEM_DISK_BACKUP ALLOW_SHARED_MEDIA_BACKUP KEEPASS_ENABLED FLUXER_ENABLED QBITTORRENT_ENABLED QBITTORRENT_VPN_ENABLED UPDATE_REPOSITORY ACME_CHALLENGE; do
         printf '%s=%s\n' "$key" "${!key}"
     done > "$destination/.env"
     printf 'DB_PASSWORD=%s\nNEXTCLOUD_ADMIN_PASSWORD=%s\nRESTIC_PASSWORD=%s\n' \

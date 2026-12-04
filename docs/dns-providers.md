@@ -26,12 +26,13 @@ separate and usually has a renewal fee.
    the main hostname's IPv4 address; the wildcard makes `vpn`, `home`, `media`
    and DEN's other service names resolve to that address without using a
    separate Dynu subdomain for each one.
-3. Create an IP update password in Dynu's account settings. The installer asks
-   for your Dynu username and this password; it does not need your account
-   password.
+3. Use your account password or create a separate IP update password in Dynu's
+   **Manage Credentials** settings. The installer asks for your Dynu username
+   and the chosen password.
 4. If using DNS certificate validation, create an API key in Dynu's **API
    Credentials** settings. Traefik uses it to create temporary ACME TXT records.
-   The installer asks for the key after the setup review.
+   The installer asks for the key after the setup review. DEN requests one
+   wildcard certificate for its service names.
 5. Run `sudo bash install.sh`, select `dynu` at the first prompt, and enter
    `myname.dynu.com` as the public DNS zone. The guided certificate setting
    defaults to `dns`.
