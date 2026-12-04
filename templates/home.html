@@ -108,10 +108,10 @@
     .mark-qbittorrent { background: #e8edf1; color: #4a6173; }
     .mark-adguard { background: #e6edf1; color: #405d70; }
     .mark-cockpit { background: #e9ebf2; color: #4e5e79; }
-    .service-name { font-weight: 680; }
-    .service-copy { display: grid; gap: .2rem; }
+    .service-name { min-width: 0; overflow-wrap: anywhere; font-weight: 680; }
+    .service-copy { display: grid; min-width: 0; gap: .2rem; overflow-wrap: anywhere; }
     .service-copy small { color: var(--muted); font-size: .84rem; }
-    .service-arrow { margin-left: auto; color: #718091; font-size: .82rem; }
+    .service-arrow { flex: 0 0 auto; margin-left: auto; color: #718091; font-size: .82rem; }
     .note, footer {
       margin-top: 1.35rem;
       padding: 1.15rem 1.3rem;
