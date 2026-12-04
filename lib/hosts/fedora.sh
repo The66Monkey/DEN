@@ -27,7 +27,7 @@ check_nvidia_driver() {
         if ! command -v nvidia-smi >/dev/null 2>&1 || ! nvidia-smi >/dev/null 2>&1; then
             log 'WARNING: NVIDIA GPU detected but nvidia-smi failed or is missing. Check the matching driver branch, kernel module and Secure Boot before enabling NVIDIA transcoding.'
         else
-            log 'NVIDIA driver responds. Jellyfin still requires NVIDIA container-toolkit/device access and hardware-acceleration configuration; host driver detection alone does not enable GPU transcoding.'
+            log 'NVIDIA driver responds. DEN exposes it to Jellyfin when the NVIDIA Container Toolkit runtime is registered with Docker; select compatible hardware acceleration and codecs in Jellyfin.'
         fi
         log 'WARNING: NVIDIA codec support depends on the GPU generation. Do not select unsupported codecs or replace a working legacy driver branch automatically.'
     fi

@@ -156,4 +156,51 @@ else
     ACME_CHALLENGE=dns-desec compose config --format json > "$DEPLOY_DIR/ssh-regenerated.json"
 fi
 cmp "$DEPLOY_DIR/ssh.json" "$DEPLOY_DIR/ssh-regenerated.json"
+mkdir "$DEPLOY_DIR/gpu-fixture"
+ln -s /dev/null "$DEPLOY_DIR/gpu-fixture/renderD128"
+ln -s /dev/zero "$DEPLOY_DIR/gpu-fixture/renderD129"
+write_jellyfin_gpu_config "$DEPLOY_DIR/gpu-fixture"
+# Keep the generated fixture instead of detecting this test runner's GPUs.
+write_jellyfin_gpu_config() { :; }
+cat >> "$DEPLOY_DIR/private/compose-custom.yml" <<EOF
+  jellyfin:
+    devices:
+      - source: /dev/zero
+        target: $DEPLOY_DIR/gpu-fixture/renderD128
+        permissions: rw
+    group_add: ['777']
+EOF
+render_gpu_compose() {
+    if [[ -n "${COMPOSE_BIN:-}" ]]; then
+        "$COMPOSE_BIN" --env-file "$DEPLOY_DIR/.env" -f "$DEPLOY_DIR/compose.yml" \
+            -f "$DEPLOY_DIR/private/compose.jellyfin-gpu.yml" \
+            -f "$DEPLOY_DIR/private/compose-custom.yml" config --format json
+    else
+        compose config --format json
+    fi
+}
+render_gpu_compose > "$DEPLOY_DIR/gpu.json"
+jq -e --arg dri "$DEPLOY_DIR/gpu-fixture" --arg group "$(stat -Lc %g /dev/null)" '
+    .services.jellyfin as $j |
+    ($j.devices | length == 2) and
+    (any($j.devices[]; .target == ($dri + "/renderD128") and .source == "/dev/zero" and .permissions == "rw")) and
+    (any($j.devices[]; .target == ($dri + "/renderD129") and .source == ($dri + "/renderD129"))) and
+    ($j.group_add | index($group) != null and index("777") != null) and
+    ($j.user == "1000:1000") and ($j.privileged != true) and
+    (any($j.volumes[]; .target == "/media" and .read_only == true)) and
+    (.services.forgejo.environment.FORGEJO__server__DISABLE_SSH == "false")
+' "$DEPLOY_DIR/gpu.json" >/dev/null
+cat > "$DEPLOY_DIR/private/compose-custom.yml" <<'EOF'
+services:
+  jellyfin:
+    devices: !reset []
+    group_add: !reset []
+EOF
+render_gpu_compose > "$DEPLOY_DIR/gpu-disabled.json"
+jq -e '
+    (.services.jellyfin.devices // [] | length == 0) and
+    (.services.jellyfin.group_add // [] | length == 0)
+' "$DEPLOY_DIR/gpu-disabled.json" >/dev/null
+write_jellyfin_gpu_config() { return 1; }
+if compose config --quiet >/dev/null 2>&1; then fail 'Compose continued after failed GPU detection.'; fi
 printf 'Compose, storage, routing and private-access checks passed.\n'

@@ -12,9 +12,62 @@ addon_hook() {
     bash "$hook" "$1"
 }
 
+write_jellyfin_gpu_config() {
+    local dri="${1:-/dev/dri}" device group nvidia=false runtimes config candidate
+    local overlay="$DEPLOY_DIR/private/compose.jellyfin-gpu.yml"
+    local -a devices=() groups=()
+    for device in "$dri"/renderD[0-9]*; do
+        [[ -c "$device" ]] || continue
+        group="$(stat -Lc %g "$device")" || return 1
+        devices+=("$device")
+        groups+=("$group")
+    done
+    if command -v nvidia-smi >/dev/null 2>&1; then
+        if nvidia-smi >/dev/null 2>&1; then
+            runtimes="$(docker info --format '{{json .Runtimes}}')" || return 1
+            nvidia="$(jq -er 'if type == "object" then has("nvidia") | tostring else error("Invalid Docker runtimes") end' <<< "$runtimes")" || return 1
+            if [[ "$nvidia" != true ]]; then
+                log 'WARNING: NVIDIA driver works but Docker has no NVIDIA runtime. Register NVIDIA Container Toolkit with Docker to expose it to Jellyfin.' >&2
+            fi
+        else
+            log 'WARNING: nvidia-smi failed; NVIDIA GPU access was not enabled for Jellyfin.' >&2
+        fi
+    fi
+    if [[ ${#devices[@]} == 0 && "$nvidia" == false ]]; then
+        rm -f "$overlay"
+        return
+    fi
+    config="$(jq -cn --argjson nvidia "$nvidia" \
+        --argjson groups "$(jq -cn --args '$ARGS.positional | unique' "${groups[@]}")" \
+        --args '
+        {services: {jellyfin:
+            (if ($ARGS.positional | length) > 0 then {
+                devices: ($ARGS.positional | map({source: ., target: ., permissions: "rwm"})),
+                group_add: $groups
+            } else {} end) +
+            (if $nvidia then {
+                environment: {NVIDIA_DRIVER_CAPABILITIES: "compute,video,utility"},
+                deploy: {resources: {reservations: {devices: [
+                    {driver: "nvidia", count: "all", capabilities: ["gpu"]}
+                ]}}}
+            } else {} end)
+        }}
+    ' "${devices[@]}")" || return 1
+    install -d -m 700 "$DEPLOY_DIR/private" || return 1
+    candidate="$(mktemp "$DEPLOY_DIR/private/compose.jellyfin-gpu.XXXXXX")" || return 1
+    if ! printf '%s\n' "$config" > "$candidate" || ! mv -f "$candidate" "$overlay"; then
+        rm -f "$candidate"
+        return 1
+    fi
+}
+
 compose() {
     local -a profiles=()
     local -a files=(-f "$DEPLOY_DIR/compose.yml")
+    write_jellyfin_gpu_config || return 1
+    if [[ -f "$DEPLOY_DIR/private/compose.jellyfin-gpu.yml" ]]; then
+        files+=(-f "$DEPLOY_DIR/private/compose.jellyfin-gpu.yml")
+    fi
     case "${1:-}" in up|start|run) ensure_media_storage ;; esac
     if [[ "${QBITTORRENT_ENABLED:-no}" == yes ]]; then
         profiles+=(--profile torrents)

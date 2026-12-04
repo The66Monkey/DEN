@@ -243,7 +243,7 @@ DEN's backup does not automatically include a libvirt VM or BASM's guest
 repository. BASM manages its own guest backups. Schedule Fedora host updates/reboots
 around guest backups and availability requirements.
 
-## Media codecs and NVIDIA
+## Media codecs and Jellyfin GPUs
 
 New installs/recovery use RPM Fusion Free's full host FFmpeg by default, not
 Fedora's codec-limited `ffmpeg-free`. Existing deployments do not rerun package
@@ -274,12 +274,25 @@ access. Check kernel-module/Secure Boot status and the supported legacy driver
 branch before changing drivers. A GTX 970 cannot decode every modern codec in
 hardware: keep unsupported formats on software decoding.
 
-DEN's default Compose does not request NVIDIA GPU devices. NVIDIA acceleration
-also requires NVIDIA Container Toolkit, explicit Jellyfin GPU access, SELinux-
-compatible permissions and Jellyfin Dashboard hardware-acceleration settings.
+DEN-managed Compose commands automatically expose available `/dev/dri/renderD*`
+devices and their numeric groups to Jellyfin. NVIDIA GPUs are also requested
+when `nvidia-smi` works and NVIDIA Container Toolkit's `nvidia` runtime is
+registered with Docker. DEN does not install GPU drivers or Container Toolkit.
+Missing or failing NVIDIA prerequisites produce warnings.
+
+The host-specific mappings are regenerated in
+`/opt/den/private/compose.jellyfin-gpu.yml` on each DEN Compose operation,
+including installation, recovery and release updates. Hosts without usable
+GPU devices omit this overlay. Operator settings in
+`/opt/den/private/compose-custom.yml` are applied afterward.
+
+In Jellyfin Dashboard, select the matching hardware-acceleration backend and
+device; enable only decoding formats supported by that GPU. GPU passthrough
+does not imply support for HEVC, AV1 or every bit depth. Software transcoding
+remains the default until hardware acceleration is configured in Jellyfin.
 Do not disable SELinux, use privileged containers or replace the bundled FFmpeg
 to bypass setup errors. Confirm an actual transcode and its Jellyfin FFmpeg log,
-not only `nvidia-smi` output. Software transcoding remains the default.
+not only `nvidia-smi` output.
 
 ## Automatic Weekly Maintenance
 
